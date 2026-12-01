@@ -1,1 +1,17 @@
-popup/config.js
+# Signing key (private, never commit) and packaged builds
+*.pem
+*.crx
+*.zip
+
+# Salesforce CLI cache (not part of this project)
+.sf/
+.sfdx/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Logs and local secrets
+*.log
+.env
