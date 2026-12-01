@@ -10,6 +10,7 @@ let wizardId = 0; // changes on reset, so a late form load is ignored
 
 const DRAFT_KEY = "formbot_draft";
 const PENDING_KEY = "formbot_pending_tab";
+const STATUS_KEY = "formbot_status";
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -22,7 +23,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   setupSettings();
   await renderFormsList();
   await restoreDraft();
+  await showAddTabButton();
   await resumePendingLoad();
+
+  // Show new results while the popup is open
+  chrome.storage.onChanged?.addListener((changes) => {
+    if (changes[STATUS_KEY]) renderFormsList();
+  });
 });
 
 function setupTabs() {
@@ -104,6 +111,10 @@ function setupButtons() {
   $("btn-cancel").addEventListener("click", cancelWizard);
   $("btn-clear-all").addEventListener("click", clearAllForms);
   $("btn-support").addEventListener("click", () => openLink("support"));
+  $("btn-add-tab").addEventListener("click", addCurrentTab);
+  $("btn-export").addEventListener("click", exportForms);
+  $("btn-import").addEventListener("click", () => $("import-file").click());
+  $("import-file").addEventListener("change", importForms);
   ["form-url", "form-name"].forEach((id) =>
     $(id).addEventListener("input", () => saveDraft()),
   );
@@ -453,10 +464,10 @@ function renderFieldInputs() {
       inputHTML = `<textarea class="field answer" ${label} placeholder="Your answer…">${esc(field.value)}</textarea>`;
     } else if (field.type === "unsupported") {
       inputHTML = `<p class="help">FormBot cannot fill this item.</p>`;
+    } else if (DATE_PARTS[field.type]) {
+      inputHTML = renderDateParts(field);
     } else {
-      const inputType =
-        { date: "date", time: "time", datetime: "datetime-local" }[field.type] || "text";
-      inputHTML = `<input type="${inputType}" class="field answer" ${label}
+      inputHTML = `<input type="text" class="field answer" ${label}
         value="${esc(field.value)}" placeholder="Your answer…"/>`;
     }
 
@@ -466,6 +477,7 @@ function renderFieldInputs() {
       field.title = e.target.value.trim();
       saveDraft();
     });
+    if (DATE_PARTS[field.type]) setupDateParts(item, field);
     item.querySelectorAll(".answer").forEach((el) => {
       const update = () => {
         field.value =
@@ -496,11 +508,55 @@ function renderFieldInputs() {
   }
 }
 
+// ─── Date and time questions ─────────────────────────────────────────────────
+// Saved as "YYYY-MM-DD", "HH:MM" or "YYYY-MM-DDTHH:MM". "@today" and "@now" are
+// replaced with the real date or time when the form is filled.
+const DATE_PARTS = { date: ["date"], time: ["time"], datetime: ["date", "time"] };
+const DYNAMIC = {
+  date: { token: "@today", label: "Use today's date" },
+  time: { token: "@now", label: "Use the current time" },
+};
+
+function renderDateParts(field) {
+  const values = String(field.value || "").split("T");
+  return DATE_PARTS[field.type]
+    .map((part, i) => {
+      const { token, label } = DYNAMIC[part];
+      const dynamic = values[i] === token;
+      return `<div class="date-part">
+        <input type="${part}" class="field part" aria-label="${part} for ${esc(field.title)}"
+          value="${dynamic ? "" : esc(values[i])}"${dynamic ? " disabled" : ""}/>
+        <label class="check"><input type="checkbox" class="dynamic" data-token="${token}"${dynamic ? " checked" : ""}/> ${label}</label>
+      </div>`;
+    })
+    .join("");
+}
+
+function setupDateParts(item, field) {
+  const update = () => {
+    const values = [...item.querySelectorAll(".date-part")].map((row) => {
+      const input = row.querySelector(".part");
+      const box = row.querySelector(".dynamic");
+      input.disabled = box.checked;
+      return box.checked ? box.dataset.token : input.value;
+    });
+    field.value = values.some(Boolean) ? values.join("T") : "";
+    delete field.dummyValue;
+    saveDraft();
+  };
+  item.querySelectorAll(".part, .dynamic").forEach((el) => {
+    el.addEventListener("input", update);
+    el.addEventListener("change", update);
+  });
+}
+
 // Answers keyed by question title, the format content.js fills from
 function collectAnswers() {
   const answers = {};
-  extractedFields.forEach(({ title, value }) => {
+  extractedFields.forEach(({ title, type, value }) => {
     if (!title || isEmpty(value)) return;
+    // Both halves are needed for a combined date and time
+    if (type === "datetime" && !/^[^T]+T[^T]+$/.test(value)) return;
     const clean = Array.isArray(value) ? value : value.trim();
     if (!isEmpty(clean)) answers[title] = clean;
   });
@@ -554,6 +610,7 @@ async function saveForm() {
     schedule,
   };
   await chrome.storage.local.set({ forms });
+  await clearStatus(formId);
 
   await chrome.runtime.sendMessage(
     schedule.enabled
@@ -567,12 +624,13 @@ async function saveForm() {
 }
 
 // ─── Edit ─────────────────────────────────────────────────────────────────────
-async function editForm(id) {
+// refresh: read the questions again because the form has changed
+async function editForm(id, { refresh = false } = {}) {
   const form = (await getForms())[id];
   if (!form) return;
 
   const { [DRAFT_KEY]: draft } = await chrome.storage.local.get(DRAFT_KEY);
-  if (draft?.editingId === id) {
+  if (draft?.editingId === id && !refresh) {
     showTab("add");
     return;
   }
@@ -588,7 +646,7 @@ async function editForm(id) {
     step: 2,
     url: form.url,
     name: form.name,
-    fields: form.fields ? structuredClone(form.fields) : null,
+    fields: form.fields && !refresh ? structuredClone(form.fields) : null,
     autoSubmit: form.autoSubmit,
     scheduleEnabled: form.schedule?.enabled,
     days: form.schedule?.days,
@@ -598,22 +656,33 @@ async function editForm(id) {
 
   showTab("add");
 
-  // Forms saved by older versions have answers but no question list
+  // Also needed for forms saved by older versions, which have no question list
   let warning = "";
   if (!state.fields) {
     fillWizard({ ...state, step: 1 });
     setLoading(true);
     showAlert("Reading the form's questions…");
-    const saved = Object.entries(form.answers || {}).map(([title, value]) => ({
-      title, value, type: "text", options: [], manual: true,
-    }));
+    const saved = Object.entries(form.answers || {}).map(([title, value]) => {
+      const old = form.fields?.find((f) => f.title === title);
+      return { title, value, type: "text", options: [], manual: true, dummyValue: old?.dummyValue };
+    });
     try {
       const fields = await loadFields(form.url);
       keepAnswers(fields, saved);
       const missing = saved.filter((s) => !fields.some((f) => f.title === s.title));
-      state.fields = [...fields, ...missing];
+      if (refresh) {
+        // Renamed or removed questions: list the old answers so they can be reused
+        state.fields = fields;
+        if (missing.length) {
+          warning = `These saved answers no longer match a question: ${missing
+            .map((m) => `${m.title}: ${[].concat(m.value).join(", ")}`)
+            .join("; ")}. Fill in the new questions and save.`;
+        }
+      } else {
+        state.fields = [...fields, ...missing];
+      }
     } catch (err) {
-      state.fields = saved;
+      state.fields = form.fields ? structuredClone(form.fields) : saved;
       warning = `${err.message} Showing your saved answers instead.`;
     } finally {
       setLoading(false);
@@ -632,8 +701,40 @@ async function getForms() {
   return forms;
 }
 
+async function getStatuses() {
+  const { [STATUS_KEY]: all = {} } = await chrome.storage.local.get(STATUS_KEY);
+  return all;
+}
+
+async function clearStatus(id) {
+  const all = await getStatuses();
+  delete all[id];
+  await chrome.storage.local.set({ [STATUS_KEY]: all });
+}
+
+function formatWhen(timestamp) {
+  const date = new Date(timestamp);
+  const startOfDay = (d) => new Date(d).setHours(0, 0, 0, 0);
+  const days = Math.round((startOfDay(date) - startOfDay(Date.now())) / 86400000);
+  const day =
+    { "-1": "Yesterday", 0: "Today", 1: "Tomorrow" }[days] ||
+    date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+  return `${day}, ${date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+}
+
+let renderCount = 0;
+
 async function renderFormsList() {
+  const render = ++renderCount;
   const list = Object.values(await getForms());
+  const statuses = await getStatuses();
+  const nextRuns = {};
+  for (const f of list) {
+    if (f.schedule?.enabled) {
+      nextRuns[f.id] = (await chrome.alarms.get(`formbot_${f.id}`))?.scheduledTime;
+    }
+  }
+  if (render !== renderCount) return; // a newer render has started
   const container = $("forms-list");
   $("form-count").textContent = `${list.length} form${list.length !== 1 ? "s" : ""}`;
 
@@ -647,16 +748,39 @@ async function renderFormsList() {
     return;
   }
 
-  container.innerHTML = `<div class="scroll-area">${list.map(renderFormCard).join("")}</div>`;
+  container.innerHTML = list
+    .map((f) => renderFormCard(f, statuses[f.id], nextRuns[f.id]))
+    .join("");
   list.forEach((f) => {
     $(`fill-${f.id}`).addEventListener("click", () => fillFormNow(f));
     $(`edit-${f.id}`).addEventListener("click", () => editForm(f.id));
     $(`delete-${f.id}`).addEventListener("click", () => deleteForm(f.id));
     $(`toggle-sched-${f.id}`)?.addEventListener("click", () => toggleSchedule(f.id));
+    $(`review-${f.id}`)?.addEventListener("click", () => editForm(f.id, { refresh: true }));
   });
 }
 
-function renderFormCard(f) {
+const STATUS_ICONS = { submitted: "✓", filled: "✓", incomplete: "!", unconfirmed: "?", failed: "✕", missed: "!" };
+
+function renderStatus(f, status, nextRun) {
+  const lines = [];
+  if (nextRun) lines.push(`<div>Next: ${esc(formatWhen(nextRun))}</div>`);
+  if (status) {
+    const bad = !["submitted", "filled"].includes(status.type);
+    lines.push(`<div class="${bad ? "bad" : ""}">Last: ${STATUS_ICONS[status.type] || ""} ${esc(status.text)} · ${esc(formatWhen(status.at))}</div>`);
+    const changes = [
+      status.missing?.length ? `Not found: ${status.missing.join(", ")}` : "",
+      status.added?.length ? `New: ${status.added.join(", ")}` : "",
+    ].filter(Boolean);
+    if (changes.length) {
+      lines.push(`<div class="changed"><strong>This form has changed.</strong> ${esc(changes.join(". "))}
+        <button type="button" class="btn" id="review-${f.id}">Review changes</button></div>`);
+    }
+  }
+  return lines.length ? `<div class="status">${lines.join("")}</div>` : "";
+}
+
+function renderFormCard(f, status, nextRun) {
   const chip = (text, active) => `<span class="chip${active ? " chip-active" : ""}">${esc(text)}</span>`;
   const { enabled, time, repeat, days } = f.schedule || {};
   const when = repeat === "weekly" && days?.length ? days.join(", ") : repeat;
@@ -672,6 +796,7 @@ function renderFormCard(f) {
         ${f.autoSubmit ? chip("Auto Submit", true) : chip("Manual submit")}
         ${chip(`${answerCount} answer${answerCount !== 1 ? "s" : ""}`)}
       </div>
+      ${renderStatus(f, status, nextRun)}
       <div class="row">
         <button type="button" class="btn btn-primary grow" id="fill-${f.id}">▶ Fill Now</button>
         <button type="button" class="btn" id="edit-${f.id}">Edit</button>
@@ -692,6 +817,7 @@ async function deleteForm(id) {
   delete forms[id];
   await chrome.storage.local.set({ forms });
   chrome.runtime.sendMessage({ action: "CANCEL_SCHEDULE", formId: id });
+  await clearStatus(id);
   if (editingId === id) await resetWizard();
   await renderFormsList();
 }
@@ -703,10 +829,10 @@ async function toggleSchedule(id) {
 
   if (f.schedule?.enabled) {
     f.schedule.enabled = false;
-    chrome.runtime.sendMessage({ action: "CANCEL_SCHEDULE", formId: id });
+    await chrome.runtime.sendMessage({ action: "CANCEL_SCHEDULE", formId: id });
   } else if (f.schedule?.time) {
     f.schedule.enabled = true;
-    chrome.runtime.sendMessage({ action: "SCHEDULE_FORM", formId: id, schedule: f.schedule });
+    await chrome.runtime.sendMessage({ action: "SCHEDULE_FORM", formId: id, schedule: f.schedule });
   } else {
     // Never scheduled: let the user choose a time
     await editForm(id);
@@ -719,11 +845,98 @@ async function toggleSchedule(id) {
 
 async function clearAllForms() {
   if (!(await askConfirm("Delete ALL saved forms? This cannot be undone.", "Delete all"))) return;
-  await chrome.storage.local.set({ forms: {} });
+  await chrome.storage.local.set({ forms: {}, [STATUS_KEY]: {} });
   await chrome.alarms.clearAll();
   await resetWizard();
   await renderFormsList();
   showTab("home");
+}
+
+// ─── Add the form on the current tab ─────────────────────────────────────────
+// The address of a tab is only visible to FormBot on Google Forms pages
+async function getCurrentFormTab() {
+  const [tab] = (await chrome.tabs.query?.({ active: true, currentWindow: true })) || [];
+  if (!tab?.url || !isFormUrl(tab.url) || !new URL(tab.url).pathname.endsWith("/viewform")) {
+    return null;
+  }
+  const { origin, pathname } = new URL(tab.url);
+  return { url: origin + pathname, title: (tab.title || "").replace(/ - Google Forms$/, "") };
+}
+
+async function showAddTabButton() {
+  $("btn-add-tab").hidden = !(await getCurrentFormTab());
+}
+
+async function addCurrentTab() {
+  const current = await getCurrentFormTab();
+  if (!current) return;
+
+  if (
+    (extractedFields.length || editingId) &&
+    !(await askConfirm("Discard the unsaved form you were working on?", "Discard"))
+  ) {
+    return;
+  }
+  await resetWizard();
+  $("form-url").value = current.url;
+  $("form-name").value = current.title;
+  showTab("add");
+  await loadIntoWizard(false);
+}
+
+// ─── Export and import ───────────────────────────────────────────────────────
+function showTransferMessage(message, type = "info") {
+  const el = $("transfer-alert");
+  el.className = `alert alert-${type}`;
+  el.textContent = message;
+  el.hidden = false;
+}
+
+async function exportForms() {
+  const forms = await getForms();
+  const count = Object.keys(forms).length;
+  if (!count) {
+    showTransferMessage("There are no saved forms to export.", "error");
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([buildExport(forms)], { type: "application/json" }));
+  link.download = "formbot-forms.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  showTransferMessage(`Exported ${count} form${count !== 1 ? "s" : ""}. The file contains your answers, so keep it private.`);
+}
+
+async function importForms(event) {
+  const file = event.target.files[0];
+  event.target.value = ""; // allow the same file to be chosen again
+  if (!file) return;
+
+  try {
+    if (file.size > 2_000_000) throw new Error("That file is too large to be a FormBot export.");
+    const imported = parseImport(await file.text(), isFormUrl);
+    const forms = await getForms();
+    const key = (f) => JSON.stringify([f.url, f.name, f.answers]);
+    const existing = new Set(Object.values(forms).map(key));
+
+    let added = 0;
+    imported.forEach((form) => {
+      if (existing.has(key(form))) return;
+      existing.add(key(form));
+      const id = `form_${Date.now()}_${added++}`;
+      forms[id] = { id, ...form };
+    });
+
+    await chrome.storage.local.set({ forms });
+    await renderFormsList();
+    showTransferMessage(
+      added
+        ? `Imported ${added} form${added !== 1 ? "s" : ""}. Schedules are paused and Auto Submit is off; check each form before turning them on.`
+        : "No new forms were found in that file.",
+    );
+  } catch (err) {
+    showTransferMessage(err.message, "error");
+  }
 }
 
 function esc(str) {

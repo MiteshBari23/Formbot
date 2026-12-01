@@ -16,6 +16,12 @@
 | 🔒 **100% Local** | All data stored on-device via Chrome Storage — nothing sent to servers |
 | 📝 **Edit Saved Forms** | Change answers, nickname, link or schedule at any time |
 | 🎲 **Dummy Data** | Fill a form with made-up answers to try it out |
+| 📅 **Today and Now** | Date and time answers can use the day and time of filling |
+| 📊 **Run Status** | Each form shows its next run and last result |
+| ⚠️ **Change Warnings** | Tells you when questions were renamed, removed or added |
+| ⏳ **Missed Runs** | Asks before filling a run that is more than 10 minutes late |
+| ➕ **Add This Tab** | Add the Google Form you are viewing in one click |
+| 💾 **Export / Import** | Back up forms or move them between browsers |
 | 🎨 **Themes** | Match system, light, dark or high contrast |
 
 ---
@@ -52,6 +58,24 @@ Install FormBot from the Chrome Web Store or Microsoft Edge Add-ons.
 
 If the popup closes part-way through, your progress is restored the next time you open it.
 
+You can also open a Google Form, click the FormBot icon and choose **"+ Add the form on this tab"**.
+
+### Today's Date and Current Time
+
+On date and time questions, tick **Use today's date** or **Use the current time** to have the value set each time the form is filled.
+
+### Results and Form Changes
+
+Each saved form shows its next scheduled run and last result. If a fill finds that questions were renamed, removed or added, click **Review changes** to update your answers.
+
+### Missed Runs
+
+If the browser was closed or the computer asleep and a run is more than 10 minutes late, FormBot does not fill it. It shows a notification with a **Fill now** button.
+
+### Export and Import
+
+In **Settings**, export your forms to a file and import it in another browser. The file contains your answers, so keep it private. Imported forms arrive with schedules paused and Auto Submit off.
+
 ### Editing a Form
 
 Click **Edit** on a saved form, change what you need and click **Save Form**. **Cancel** leaves it as it was.
@@ -66,7 +90,7 @@ Grid questions, file uploads and other unsupported items are skipped.
 
 ### Themes and Feedback
 
-Choose a color theme in **Settings**. Bug report and feature request buttons appear there once their links are set in `popup/config.js`.
+Choose a color theme in **Settings**. Use **Report a bug** or **Suggest a feature** there to send feedback through a Google Form.
 
 ### Filling a Form Manually
 
@@ -96,6 +120,7 @@ formbot-extension/
     ├── popup.html         # Extension popup UI
     ├── popup.js           # All popup logic
     ├── dummy.js           # Dummy data generator
+    ├── transfer.js        # Export and import
     ├── theme.js           # Color themes
     └── config.js          # Support and feedback links
 ```

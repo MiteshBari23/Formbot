@@ -3,6 +3,9 @@
 importScripts("/popup/config.js");
 
 const DAY_MAP = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+const STATUS_KEY = "formbot_status"; // last result per form, shown in the popup
+const MISSED_PREFIX = "formbot_missed_";
+const MISSED_AFTER_MS = 10 * 60 * 1000;
 
 // ─── Alarm handler (scheduled form fills) ────────────────────────────────────
 chrome.alarms.onAlarm.addListener(async (alarm) => {
@@ -25,8 +28,13 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     scheduleNextAlarm(formId, form.schedule);
   }
 
-  // An alarm can fire late (e.g. the browser was closed). Never fill a weekly
-  // form on a day the user did not pick.
+  // Fired long after its time (browser closed or computer asleep): ask first
+  if (Date.now() - alarm.scheduledTime > MISSED_AFTER_MS) {
+    await reportMissed(form, alarm.scheduledTime);
+    return;
+  }
+
+  // Never fill a weekly form on a day the user did not pick
   if (repeat === "weekly" && days?.length > 0) {
     const today = new Date().getDay();
     if (!days.some((d) => DAY_MAP[d] === today)) return;
@@ -35,15 +43,84 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   await openAndFill(form, false);
 });
 
-// ─── Fix up weekly alarms created by older versions ──────────────────────────
-chrome.runtime.onInstalled.addListener(async () => {
+// ─── Keep alarms in step with the saved schedules ───────────────────────────
+// Recreates lost alarms. After an update it also corrects weekly alarms made by
+// older versions. Overdue alarms are left alone so they are reported as missed.
+async function syncAlarms(fixWeekly) {
   const { forms = {} } = await chrome.storage.local.get("forms");
-  Object.values(forms).forEach((form) => {
-    if (form.schedule?.enabled && form.schedule.repeat === "weekly") {
+  for (const form of Object.values(forms)) {
+    const { enabled, repeat } = form.schedule || {};
+    if (!enabled || repeat === "once") continue;
+    const alarm = await chrome.alarms.get(`formbot_${form.id}`);
+    if (!alarm || (fixWeekly && repeat === "weekly" && alarm.scheduledTime > Date.now())) {
       scheduleNextAlarm(form.id, form.schedule);
     }
+  }
+}
+chrome.runtime.onInstalled.addListener(() => syncAlarms(true));
+chrome.runtime.onStartup?.addListener(() => syncAlarms(false));
+
+// ─── Missed runs ─────────────────────────────────────────────────────────────
+async function reportMissed(form, scheduledTime) {
+  const when = new Date(scheduledTime).toLocaleString([], {
+    weekday: "short", hour: "numeric", minute: "2-digit",
   });
-});
+  await setStatus(form.id, "missed", `Missed the run set for ${when}`);
+  chrome.notifications.create(MISSED_PREFIX + form.id, {
+    type: "basic",
+    iconUrl: "icons/icon128.png",
+    title: "FormBot – Missed Run",
+    message: `"${form.name}" was not filled on time (${when}). Fill it now?${
+      form.autoSubmit ? " It will be submitted automatically." : ""
+    }`,
+    buttons: [{ title: "Fill now" }],
+    requireInteraction: true,
+  });
+}
+
+async function fillMissed(notificationId) {
+  if (!notificationId.startsWith(MISSED_PREFIX)) return;
+  chrome.notifications.clear(notificationId);
+  const { forms = {} } = await chrome.storage.local.get("forms");
+  const form = forms[notificationId.slice(MISSED_PREFIX.length)];
+  if (form) await openAndFill(form, true);
+}
+chrome.notifications.onClicked?.addListener(fillMissed);
+chrome.notifications.onButtonClicked?.addListener(fillMissed);
+
+// ─── Last result of each form ────────────────────────────────────────────────
+let statusQueue = Promise.resolve(); // one write at a time
+
+function setStatus(formId, type, text, changes = {}) {
+  statusQueue = statusQueue
+    .then(async () => {
+      const { [STATUS_KEY]: all = {} } = await chrome.storage.local.get(STATUS_KEY);
+      all[formId] = {
+        type,
+        text,
+        at: Date.now(),
+        missing: changes.missing || [],
+        added: changes.added || [],
+      };
+      await chrome.storage.local.set({ [STATUS_KEY]: all });
+    })
+    .catch((err) => console.error("FormBot could not save the result:", err));
+  return statusQueue;
+}
+
+// Question titles saved with the form, used to spot newly added questions.
+// Manually entered lists are incomplete, so they are not compared.
+function knownTitles(form) {
+  if (!form.fields?.length || form.fields.some((f) => f.manual)) return null;
+  return form.fields.map((f) => f.title);
+}
+
+function describeChanges(result) {
+  const parts = [];
+  if (result?.missing?.length) parts.push(`not found: ${result.missing.join(", ")}`);
+  if (result?.added?.length) parts.push(`new: ${result.added.join(", ")}`);
+  return parts.length ? ` The form has changed (${parts.join("; ")}).` : "";
+}
 
 // ─── Handle messages from content / popup ────────────────────────────────────
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -108,6 +185,7 @@ async function openAndFill(form, active) {
     }
     if (!ready) {
       await chrome.tabs.update(tab.id, { active: true });
+      await setStatus(form.id, "failed", "Could not open the form");
       notify(
         "FormBot – Could Not Fill Form",
         `"${form.name}" did not load. Check that you are signed in and the link works.`,
@@ -124,15 +202,25 @@ async function openAndFill(form, active) {
       action: "FILL_FORM",
       answers: form.answers,
       autoSubmit,
+      knownTitles: knownTitles(form),
     });
 
-    if (!autoSubmit) return;
+    const counts = `${result?.filled ?? 0} of ${result?.total ?? 0} answers filled`;
+    const changes = describeChanges(result);
+
+    if (!autoSubmit) {
+      const complete = result && result.filled === result.total;
+      await setStatus(form.id, complete ? "filled" : "incomplete", `${counts}, ready for you to submit`, result);
+      if (changes) notify("FormBot – Form Changed", `"${form.name}":${changes}`);
+      return;
+    }
 
     if (!result?.submitting) {
       await chrome.tabs.update(tab.id, { active: true });
+      await setStatus(form.id, "incomplete", `Not submitted, ${counts}`, result);
       notify(
         "FormBot – Form NOT Submitted",
-        `"${form.name}": ${result?.filled ?? 0} of ${result?.total ?? 0} answers filled. Please review and submit it yourself.`,
+        `"${form.name}": ${counts}. Please review and submit it yourself.${changes}`,
       );
       return;
     }
@@ -145,12 +233,14 @@ async function openAndFill(form, active) {
     });
 
     if (confirmed) {
+      await setStatus(form.id, "submitted", "Submitted", result);
       notify(
         "FormBot – Form Submitted ✓",
-        `"${form.name}": ${result.filled} answers filled and form submitted.`,
+        `"${form.name}": ${result.filled} answers filled and form submitted.${changes}`,
       );
     } else {
       await chrome.tabs.update(tab.id, { active: true });
+      await setStatus(form.id, "unconfirmed", "Submission not confirmed", result);
       notify(
         "FormBot – Submission Not Confirmed",
         `"${form.name}" may not have been submitted. Please check the form tab.`,
@@ -158,6 +248,7 @@ async function openAndFill(form, active) {
     }
   } catch (err) {
     console.error("FormBot fill failed:", err);
+    await setStatus(form.id, "failed", "Could not fill the form");
     notify("FormBot – Could Not Fill Form", `Something went wrong with "${form.name}".`);
   }
 }

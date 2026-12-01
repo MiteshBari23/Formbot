@@ -224,6 +224,17 @@
     .stepper { display: flex; justify-content: space-between; margin-bottom: 14px; font-size: 12px; color: var(--muted); }
     .step.active { color: var(--accent-text); font-weight: 700; }
 
+    .status { font-size: 12px; color: var(--muted); line-height: 1.6; margin-bottom: 8px; }
+    .status .bad { color: var(--red); }
+    .changed {
+      color: var(--text); border: 1px solid var(--red); border-radius: 8px;
+      padding: 8px; margin-top: 4px; overflow-wrap: anywhere;
+    }
+    .changed .btn { display: block; margin-top: 6px; font-size: 12px; }
+    .date-part { margin-bottom: 6px; }
+    .date-part .field { margin-bottom: 6px; }
+    .field:disabled { opacity: 0.5; }
+
     .empty { text-align: center; padding: 32px 16px; color: var(--muted); font-size: 13px; line-height: 1.6; }
     .empty .btn { margin-top: 12px; }
     .footer { text-align: center; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 8px; }
@@ -258,6 +269,7 @@
 
 <!-- ══════════════════ HOME TAB ══════════════════ -->
 <main class="view active" id="tab-home">
+  <button type="button" class="btn btn-outline btn-block" id="btn-add-tab" hidden>+ Add the form on this tab</button>
   <div id="forms-list"></div>
   <div class="footer">
     <button type="button" class="link" id="btn-support">☕ Enjoying FormBot? Support the project</button>
@@ -389,6 +401,17 @@
   </div>
 
   <div class="box">
+    <div class="option-label">Backup and transfer</div>
+    <p class="help" style="margin-bottom:8px">Save your forms to a file, or load them in another browser.</p>
+    <div id="transfer-alert" class="alert" role="status" hidden></div>
+    <div class="row">
+      <button type="button" class="btn grow" id="btn-export">Export forms</button>
+      <button type="button" class="btn grow" id="btn-import">Import forms</button>
+    </div>
+    <input type="file" id="import-file" accept=".json,application/json" hidden/>
+  </div>
+
+  <div class="box">
     <div class="option-label">FormBot <span id="version"></span></div>
     <p class="help">Your forms and answers are stored on this device. FormBot has no servers.</p>
   </div>
@@ -406,6 +429,7 @@
 
 <script src="config.js"></script>
 <script src="dummy.js"></script>
+<script src="transfer.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@
     }
 
     if (msg.action === "FILL_FORM") {
-      fillForm(msg.answers, msg.autoSubmit).then(sendResponse);
+      fillForm(msg.answers, msg.autoSubmit, msg.knownTitles).then(sendResponse);
       return true; // keep channel open for async
     }
 
@@ -160,9 +160,20 @@
   // ─── Fill the form with stored answers ────────────────────────────────────
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  async function fillForm(answers, autoSubmit) {
+  async function fillForm(answers, autoSubmit, knownTitles) {
     const total = Object.keys(answers || {}).length;
     if (total === 0) return { filled: 0, total, submitting: false };
+
+    // Compare the page with the saved form before anything is changed
+    const onPage = extractFormFields();
+    const missing = Object.keys(answers).filter(
+      (title) => !onPage.some((f) => f.title === title),
+    );
+    const added = knownTitles
+      ? onPage
+          .filter((f) => f.type !== "unsupported" && !knownTitles.includes(f.title))
+          .map((f) => f.title)
+      : [];
 
     const questionContainers = document.querySelectorAll(
       '[role="listitem"], .freebirdFormviewerViewItemsItemItem',
@@ -202,10 +213,10 @@
       // Delayed so the response reaches the background before the page changes
       setTimeout(() => submitBtn.click(), 800);
     } else {
-      showFillOverlay(filled, total);
+      showFillOverlay(filled, total, missing.length + added.length > 0);
     }
 
-    return { filled, total, submitting };
+    return { filled, total, submitting, missing, added };
   }
 
   // Returns true only if the answer is now in the form
@@ -236,7 +247,7 @@
 
     if (dateInput || time) {
       // Saved as "YYYY-MM-DD", "HH:MM" or "YYYY-MM-DDTHH:MM"
-      const value = String(answer);
+      const value = resolveDynamic(String(answer));
       if (dateInput) {
         const date = value.match(/\d{4}-\d{2}-\d{2}/)?.[0];
         if (!date || !setValue(dateInput, date)) return false;
@@ -252,6 +263,14 @@
         'input[type="text"], input[type="email"], input[type="number"], input[type="url"]',
       );
     return el ? setValue(el, answer) : false;
+  }
+
+  // "@today" and "@now" stand for the date and time at the moment of filling
+  function resolveDynamic(value, now = new Date()) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return value
+      .replace("@today", `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`)
+      .replace("@now", `${pad(now.getHours())}:${pad(now.getMinutes())}`);
   }
 
   function setValue(el, value) {
@@ -374,7 +393,7 @@
     return OVERLAY_COLORS[theme] || OVERLAY_COLORS[dark ? "dark" : "light"];
   }
 
-  async function showFillOverlay(filled, total) {
+  async function showFillOverlay(filled, total, changed) {
     const colors = await getOverlayColors();
     document.getElementById("formbot-overlay")?.remove();
 
@@ -413,6 +432,11 @@
       "×",
     );
     dismiss.addEventListener("click", close);
+    if (changed) {
+      heading.append(
+        make("div", "font-size:12px;font-weight:600;", "This form has changed. Please review it."),
+      );
+    }
     header.append(icon, heading, dismiss);
 
     const actions = make("div", "display:flex;gap:8px;");
