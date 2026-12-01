@@ -4,470 +4,408 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>FormBot</title>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <script src="theme.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-     :root {
-    --bg:           #141F1A;
-    --surface:      #1E2D25;
-    --surface2:     #253320;
-    --border:       #2A3D30;
-    --accent:       #2D6A4F;
-    --accent2:      #86D0A9;
-    --text:          #F0EEE8;
-    --muted:        #6B8C78;
-    --green:        #86D0A9;
-    --red:           #E07070;
-    --radius:       10px;
-    --font:          'DM Sans', sans-serif;
-    --font-mono:    'DM Mono', monospace;
-}
-
-/* ── Light theme override ── */
+    /* ── Themes ── */
+    :root, [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #141F1A;
+      --surface: #1B2922;
+      --surface2: #24372D;
+      --border: #3A5646;
+      --text: #F0EEE8;
+      --muted: #A9C1B3;
+      --accent: #2D6A4F;
+      --on-accent: #FFFFFF;
+      --accent-text: #8FD8B1;
+      --red: #F29B9B;
+      --header-bg: #0F1813;
+      --header-text: #FFFFFF;
+    }
     [data-theme="light"] {
-      --bg:           #F7F5F0;
-      --surface:      #FFFFFF;
-      --surface2:     #F4F2EC;
-      --border:       #E8E6E0;
-      --accent:       #2D6A4F;
-      --accent2:      #1E3A2E;
-      --text:          #1A2C22;
-      --muted:        #8A8A80;
-      --green:        #2D6A4F;
-      --red:           #C0392B;
-    } 
+      color-scheme: light;
+      --bg: #F7F5F0;
+      --surface: #FFFFFF;
+      --surface2: #EFEDE5;
+      --border: #CFCBBF;
+      --text: #1A2C22;
+      --muted: #4F5E55;
+      --accent: #2D6A4F;
+      --on-accent: #FFFFFF;
+      --accent-text: #1F5C42;
+      --red: #A52F22;
+      --header-bg: #1E3A2E;
+      --header-text: #FFFFFF;
+    }
+    [data-theme="contrast"] {
+      color-scheme: dark;
+      --bg: #000000;
+      --surface: #000000;
+      --surface2: #000000;
+      --border: #FFFFFF;
+      --text: #FFFFFF;
+      --muted: #FFFFFF;
+      --accent: #FFD400;
+      --on-accent: #000000;
+      --accent-text: #FFD400;
+      --red: #FF9C9C;
+      --header-bg: #000000;
+      --header-text: #FFFFFF;
+    }
+
+    [hidden] { display: none !important; }
+
+    /* The popup scrolls as one page, without visible scrollbars */
+    * { scrollbar-width: none; }
+    ::-webkit-scrollbar { display: none; }
 
     body {
       width: 380px;
       min-height: 520px;
       background: var(--bg);
       color: var(--text);
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: system-ui, "Segoe UI", sans-serif;
       font-size: 14px;
       overflow-x: hidden;
     }
+    :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
     /* ── Header ── */
     .header {
-      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      background: var(--header-bg);
+      color: var(--header-text);
       border-bottom: 1px solid var(--border);
-      padding: 16px 18px 14px;
+      padding: 14px 16px;
       display: flex;
       align-items: center;
       gap: 10px;
     }
-    .logo {
-      width: 34px; height: 34px;
-      background: linear-gradient(135deg, var(--accent), var(--accent2));
-      border-radius: 9px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 18px;
-      flex-shrink: 0;
-    }
-    .header-text h1 {
-      font-size: 16px; font-weight: 700; color: #fff; line-height: 1;
-    }
-    .header-text p {
-      font-size: 11px; color: var(--muted); margin-top: 2px;
-    }
+    .header img { width: 32px; height: 32px; }
+    .header h1 { font-size: 16px; line-height: 1.1; }
+    .header p { font-size: 12px; opacity: 0.8; }
     .header-badge {
       margin-left: auto;
-      background: var(--surface2);
-      border: 1px solid var(--border);
+      border: 1px solid currentColor;
       border-radius: 20px;
-      padding: 3px 10px;
-      font-size: 11px;
-      color: var(--accent2);
-      font-family: 'JetBrains Mono', monospace;
+      padding: 2px 10px;
+      font-size: 12px;
     }
 
-    /* ── Tabs ── */
-    .tabs {
-      display: flex;
-      border-bottom: 1px solid var(--border);
-      background: var(--surface);
-    }
+    /* ── Tabs and views ── */
+    .tabs { display: flex; background: var(--surface); border-bottom: 1px solid var(--border); }
     .tab {
       flex: 1; padding: 10px 0;
-      font-size: 12px; font-weight: 600;
+      font: 600 13px system-ui, "Segoe UI", sans-serif;
       color: var(--muted);
       cursor: pointer;
       border: none; background: none;
-      border-bottom: 2px solid transparent;
-      transition: all 0.2s;
-      letter-spacing: 0.02em;
+      border-bottom: 3px solid transparent;
     }
-    .tab.active { color: var(--accent2); border-bottom-color: var(--accent); }
-
-    /* ── Views ── */
+    .tab.active { color: var(--accent-text); border-bottom-color: var(--accent-text); }
     .view { display: none; padding: 16px; }
     .view.active { display: block; }
 
-    /* ── Form Input Group ── */
-    .input-group { margin-bottom: 14px; }
-    .input-group label {
-      display: block; font-size: 11px; font-weight: 600;
-      color: var(--muted); letter-spacing: 0.08em;
-      text-transform: uppercase; margin-bottom: 6px;
-    }
-    .input-group input, .input-group select, .input-group textarea {
-      width: 100%; background: var(--surface2);
+    /* ── Inputs ── */
+    label.caption { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; }
+    .field {
+      width: 100%;
+      background: var(--surface);
       border: 1.5px solid var(--border);
-      border-radius: 9px; color: var(--text);
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 13px; padding: 9px 12px;
-      outline: none; transition: border-color 0.2s;
+      border-radius: 8px;
+      color: var(--text);
+      font: 13px system-ui, "Segoe UI", sans-serif;
+      padding: 8px 10px;
     }
-    .input-group input:focus, .input-group select:focus, .input-group textarea:focus {
-      border-color: var(--accent);
-    }
-    .input-group select { cursor: pointer; }
-    .input-group textarea { resize: vertical; min-height: 60px; }
+    textarea.field { resize: vertical; min-height: 70px; }
+    .input-group { margin-bottom: 12px; }
+    .help { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 5px; }
+    .check { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; cursor: pointer; }
+    .check input { width: 15px; height: 15px; accent-color: var(--accent); }
 
     /* ── Buttons ── */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      border: none; border-radius: 9px;
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all 0.2s;
-      padding: 9px 16px;
+      border: 1.5px solid var(--border); border-radius: 8px;
+      background: var(--surface2); color: var(--text);
+      font: 600 13px system-ui, "Segoe UI", sans-serif;
+      padding: 8px 14px;
+      cursor: pointer;
     }
-    .btn-primary {
-      background: linear-gradient(135deg, var(--accent), #5b52e8);
-      color: #fff; width: 100%;
-    }
-    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
-    .btn-secondary {
-      background: var(--surface2); color: var(--accent2);
-      border: 1px solid var(--border); font-size: 12px;
-    }
-    .btn-secondary:hover { border-color: var(--accent2); }
-    .btn-danger { background: rgba(248,113,113,0.15); color: var(--red); border: 1px solid rgba(248,113,113,0.3); font-size: 12px; }
+    .btn:hover:not(:disabled) { border-color: var(--accent-text); }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .btn-outline { color: var(--accent-text); border-color: var(--accent-text); }
+    .btn-danger { color: var(--red); }
+    .btn-block { width: 100%; margin-bottom: 8px; }
+    .grow { flex: 1; }
+    .row { display: flex; gap: 8px; }
 
-    /* ── Status chips ── */
-    .chip {
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 2px 8px; border-radius: 20px;
-      font-size: 11px; font-weight: 600;
+    /* ── Alerts ── */
+    .alert {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent-text);
+      border-radius: 8px;
+      background: var(--surface);
+      font-size: 12.5px;
+      line-height: 1.5;
+      margin-bottom: 12px;
     }
-    .chip-active { background: rgba(74,222,128,0.15); color: var(--green); }
-    .chip-idle   { background: var(--surface2); color: var(--muted); }
+    .alert-error { border-left-color: var(--red); color: var(--red); }
+    .alert-actions { display: flex; gap: 8px; margin-top: 8px; }
 
-    /* ── Form card list ── */
-    .form-card {
-      background: var(--surface2);
+    /* ── Form cards ── */
+    .card {
+      background: var(--surface);
       border: 1.5px solid var(--border);
-      border-radius: var(--radius);
-      padding: 12px 14px;
+      border-radius: 10px;
+      padding: 12px;
       margin-bottom: 10px;
-      transition: border-color 0.2s;
     }
-    .form-card:hover { border-color: var(--accent); }
-    .form-card-header {
-      display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px;
-    }
-    .form-card-title { font-weight: 600; font-size: 13px; flex: 1; line-height: 1.3; }
-    .form-card-url {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 10px; color: var(--muted);
+    .card-title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+    .card-url {
+      font-size: 12px; color: var(--muted);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      max-width: 260px; margin-bottom: 8px;
     }
-    .form-card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chips { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0; }
+    .chip {
+      border: 1px solid var(--border); border-radius: 20px;
+      padding: 1px 8px; font-size: 12px; color: var(--muted);
+    }
+    .chip-active { color: var(--accent-text); border-color: var(--accent-text); }
 
-    /* ── Question setup ── */
-    .question-item {
+    /* ── Questions ── */
+    .question {
       background: var(--surface2);
       border: 1px solid var(--border);
-      border-radius: 9px;
+      border-radius: 8px;
       padding: 12px;
       margin-bottom: 10px;
     }
     .question-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; line-height: 1.4; }
-    .question-required { color: var(--red); margin-left: 3px; }
+    .question-title small { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+    .required { color: var(--red); margin-left: 3px; }
+    .title-edit { margin-bottom: 8px; }
 
-    /* ── Schedule section ── */
-    .schedule-box {
-      background: var(--surface2);
+    /* ── Schedule step ── */
+    .box {
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
-    .schedule-header {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 10px;
-    }
-    .schedule-title { font-size: 13px; font-weight: 600; }
+    .option-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .option-label { font-size: 13px; font-weight: 600; }
     .toggle {
-      width: 36px; height: 20px;
-      background: var(--border); border-radius: 20px;
-      position: relative; cursor: pointer; transition: background 0.2s;
-    }
-    .toggle.on { background: var(--accent); }
-    .toggle::after {
-      content: '';
-      position: absolute; top: 3px; left: 3px;
-      width: 14px; height: 14px;
-      background: #fff; border-radius: 50%;
-      transition: left 0.2s;
-    }
-    .toggle.on::after { left: 19px; }
-
-    .days-row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
-    .day-btn {
-      padding: 4px 9px; border-radius: 6px;
-      font-size: 11px; font-weight: 600; cursor: pointer;
-      border: 1px solid var(--border);
-      background: var(--surface); color: var(--muted);
-      transition: all 0.15s;
-    }
-    .day-btn.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
-
-    /* ── Toggle switch (auto-submit) ── */
-    .option-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 12px;
+      flex-shrink: 0;
+      width: 40px; height: 22px;
+      border: 1.5px solid var(--border); border-radius: 20px;
       background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      margin-bottom: 10px;
+      position: relative; cursor: pointer;
     }
-    .option-label { font-size: 13px; font-weight: 500; }
-    .option-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .toggle::after {
+      content: "";
+      position: absolute; top: 2.5px; left: 3px;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--muted);
+      transition: left 0.15s;
+    }
+    .toggle[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+    .toggle[aria-checked="true"]::after { left: 20px; background: var(--on-accent); }
+    .toggle:disabled { opacity: 0.45; cursor: default; }
+    .days { display: flex; gap: 5px; flex-wrap: wrap; }
+    .day-btn { padding: 4px 8px; font-size: 12px; }
+    .day-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 
     /* ── Stepper ── */
-    .stepper {
-      display: flex; align-items: center; gap: 8px;
-      margin-bottom: 16px;
-    }
-    .step {
-      display: flex; align-items: center; gap: 5px;
-      font-size: 12px; color: var(--muted);
-    }
-    .step.active { color: var(--accent2); }
-    .step.done { color: var(--green); }
-    .step-num {
-      width: 20px; height: 20px;
-      border-radius: 50%;
-      background: var(--surface2);
-      border: 1.5px solid var(--border);
-      font-size: 10px; font-weight: 700;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .step.active .step-num { border-color: var(--accent); color: var(--accent); }
-    .step.done .step-num { background: var(--green); border-color: var(--green); color: #000; }
-    .step-sep { flex: 1; height: 1px; background: var(--border); }
+    .stepper { display: flex; justify-content: space-between; margin-bottom: 14px; font-size: 12px; color: var(--muted); }
+    .step.active { color: var(--accent-text); font-weight: 700; }
 
-    /* ── Empty state ── */
-    .empty {
-      text-align: center; padding: 32px 16px;
-      color: var(--muted);
+    .empty { text-align: center; padding: 32px 16px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .empty .btn { margin-top: 12px; }
+    .footer { text-align: center; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 8px; }
+    .link { background: none; border: none; color: var(--accent-text); font: 13px system-ui, sans-serif; cursor: pointer; }
+
+    dialog {
+      margin: auto; width: 300px;
+      background: var(--surface); color: var(--text);
+      border: 1.5px solid var(--border); border-radius: 10px;
+      padding: 16px;
     }
-    .empty-icon { font-size: 40px; margin-bottom: 10px; }
-    .empty p { font-size: 13px; line-height: 1.5; }
-
-    /* ── Loader ── */
-    .loader {
-      width: 18px; height: 18px;
-      border: 2px solid var(--border);
-      border-top-color: var(--accent);
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-      margin: 0 auto;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* ── Divider ── */
-    .divider { height: 1px; background: var(--border); margin: 14px 0; }
-
-    /* ── Alert ── */
-    .alert {
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 12px;
-      margin-bottom: 12px;
-      line-height: 1.5;
-    }
-    .alert-info { background: rgba(108,99,255,0.12); border: 1px solid rgba(108,99,255,0.3); color: var(--accent2); }
-    .alert-success { background: rgba(74,222,128,0.12); border: 1px solid rgba(74,222,128,0.3); color: var(--green); }
-    .alert-error { background: rgba(248,113,113,0.12); border: 1px solid rgba(248,113,113,0.3); color: var(--red); }
-
-    /* Scrollable areas */
-    .scroll-area { max-height: 360px; overflow-y: auto; padding-right: 2px; }
-    .scroll-area::-webkit-scrollbar { width: 4px; }
-    .scroll-area::-webkit-scrollbar-track { background: transparent; }
-    .scroll-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+    dialog p { font-size: 13px; line-height: 1.5; margin-bottom: 14px; }
   </style>
 </head>
 <body>
 
-<!-- Header -->
-<div class="header">
-  <div class="logo"><img src="/icons/icon48.png"></div>
-  <div class="header-text">
+<header class="header">
+  <img src="/icons/icon48.png" alt=""/>
+  <div>
     <h1>FormBot</h1>
     <p>Recurring form automation</p>
   </div>
   <div class="header-badge" id="form-count">0 forms</div>
-</div>
+</header>
 
-<!-- Tabs -->
-<div class="tabs">
-  <button class="tab active" data-tab="home">My Forms</button>
-  <button class="tab" data-tab="add">+ Add Form</button>
-  <button class="tab" data-tab="settings">Settings</button>
-</div>
+<nav class="tabs">
+  <button type="button" class="tab active" data-tab="home">My Forms</button>
+  <button type="button" class="tab" data-tab="add" id="tab-add-button">+ Add Form</button>
+  <button type="button" class="tab" data-tab="settings">Settings</button>
+</nav>
 
 <!-- ══════════════════ HOME TAB ══════════════════ -->
-<div class="view active" id="tab-home">
-  <div id="forms-list">
-    <div class="empty">
-      <div class="empty-icon">📋</div>
-      <p>No forms saved yet.<br/>Add a Google Form to get started.</p>
-    </div>
+<main class="view active" id="tab-home">
+  <div id="forms-list"></div>
+  <div class="footer">
+    <button type="button" class="link" id="btn-support">☕ Enjoying FormBot? Support the project</button>
   </div>
-</div>
+</main>
 
-<!-- ══════════════════ ADD FORM TAB ══════════════════ -->
-<div class="view" id="tab-add">
+<!-- ══════════════════ ADD / EDIT TAB ══════════════════ -->
+<section class="view" id="tab-add">
+  <div class="alert" id="edit-banner" hidden></div>
 
-  <!-- Step indicator -->
-  <div class="stepper" id="stepper">
-    <div class="step active" id="step-ind-1">
-      <div class="step-num">1</div>
-      <span>URL</span>
-    </div>
-    <div class="step-sep"></div>
-    <div class="step" id="step-ind-2">
-      <div class="step-num">2</div>
-      <span>Fill Answers</span>
-    </div>
-    <div class="step-sep"></div>
-    <div class="step" id="step-ind-3">
-      <div class="step-num">3</div>
-      <span>Schedule</span>
-    </div>
+  <div class="stepper">
+    <span class="step active" id="step-ind-1">1 · Link</span>
+    <span class="step" id="step-ind-2">2 · Answers</span>
+    <span class="step" id="step-ind-3">3 · Schedule</span>
   </div>
 
-  <!-- Step 1: URL input -->
+  <div id="add-alert" class="alert" role="status" hidden></div>
+
+  <!-- Step 1 -->
   <div id="step-1">
     <div class="input-group">
-      <label>Google Form URL</label>
-      <input type="url" id="form-url" placeholder="https://docs.google.com/forms/d/..." />
+      <label class="caption" for="form-url">Google Form link</label>
+      <input class="field" type="url" id="form-url" placeholder="https://docs.google.com/forms/d/..."/>
     </div>
     <div class="input-group">
-      <label>Form Nickname</label>
-      <input type="text" id="form-name" placeholder="e.g. Daily Attendance" />
+      <label class="caption" for="form-name">Nickname (optional)</label>
+      <input class="field" type="text" id="form-name" placeholder="e.g. Daily Attendance"/>
     </div>
-    <div id="url-alert" class="alert alert-info" style="display:none;"></div>
-    <button class="btn btn-primary" id="btn-load-form" style="margin-bottom:8px;">
-      <span>Load Form Fields Automatically</span>
-    </button>
-    <button class="btn btn-secondary" id="btn-manual-entry" style="width:100%;font-size:12px;">
-       Enter Questions Manually Instead
-    </button>
-    <div style="margin-top:10px;padding:10px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);">
-      <div style="font-size:11px;color:var(--muted);line-height:1.6;">
-        <strong style="color:var(--accent2);">How it works:</strong><br/>
-        1. Click "Load" → form opens in a new tab<br/>
-        2. Wait for the form to load fully<br/>
-        3. Click the <img src="/icons/icon16.png" style="background-color: #191919; border: 1px solid rgb(192, 243, 182); border-radius: 1px;"> FormBot icon again to continue
-      </div>
-    </div>
+    <button type="button" class="btn btn-primary btn-block" id="btn-load-form">Load Questions</button>
+    <button type="button" class="btn btn-outline btn-block" id="btn-load-dummy">Add Dummy Data</button>
+    <button type="button" class="btn btn-block" id="btn-manual-entry">Enter Questions Manually</button>
+    <p class="help">
+      <strong>Load Questions</strong> reads the form in a background tab so you can type your own answers.
+      <strong>Add Dummy Data</strong> does the same and fills in made-up answers for trying the form out.
+    </p>
   </div>
 
-  <!-- Step 2: Answer fields (dynamic) -->
-  <div id="step-2" style="display:none;">
-    <div class="alert alert-info">Fill in your answers below. These will be used every time the form is auto-filled.</div>
+  <!-- Step 2 -->
+  <div id="step-2" hidden>
+    <p class="help" style="margin:0 0 10px">These answers are used every time the form is filled.</p>
+    <button type="button" class="btn btn-outline btn-block" id="btn-regenerate"
+      title="Fills empty and dummy answers with new made-up values. Answers you typed are kept.">Generate Dummy Data</button>
     <div class="scroll-area" id="fields-container"></div>
-    <div style="display:flex;gap:8px;margin-top:10px;">
-      <button class="btn btn-secondary" id="btn-back-1">← Back</button>
-      <button class="btn btn-primary" id="btn-to-schedule" style="flex:1;">Next: Schedule →</button>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="btn" id="btn-back-1">← Back</button>
+      <button type="button" class="btn btn-primary grow" id="btn-to-schedule">Next: Schedule →</button>
     </div>
   </div>
 
-  <!-- Step 3: Schedule + submit settings -->
-  <div id="step-3" style="display:none;">
-    <!-- Auto-submit toggle -->
-    <div class="option-row">
-      <div>
-        <div class="option-label">Auto Submit</div>
-        <div class="option-desc">Submit form automatically without showing popup</div>
-      </div>
-      <div class="toggle" id="toggle-autosubmit"></div>
+  <!-- Step 3 -->
+  <div id="step-3" hidden>
+    <div class="alert" id="dummy-note" hidden>
+      This form contains dummy data, so Auto Submit and scheduling are off. Fill it, check it and click
+      Submit yourself, or replace the dummy answers with your own.
     </div>
 
-    <!-- Schedule box -->
-    <div class="schedule-box">
-      <div class="schedule-header">
-        <div class="schedule-title">Schedule Auto-Fill</div>
-        <div class="toggle" id="toggle-schedule"></div>
+    <div class="box option-row">
+      <div>
+        <div class="option-label" id="label-autosubmit">Auto Submit</div>
+        <div class="help">Submits the form once every saved answer is filled. When off, you review and submit.</div>
+      </div>
+      <button type="button" class="toggle" role="switch" aria-checked="false" aria-labelledby="label-autosubmit" id="toggle-autosubmit"></button>
+    </div>
+
+    <div class="box">
+      <div class="option-row">
+        <div>
+          <div class="option-label" id="label-schedule">Schedule</div>
+          <div class="help">Your browser must be running at the scheduled time.</div>
+        </div>
+        <button type="button" class="toggle" role="switch" aria-checked="false" aria-labelledby="label-schedule" id="toggle-schedule"></button>
       </div>
 
-      <div id="schedule-options" style="display:none;">
+      <div id="schedule-options" hidden style="margin-top:12px">
         <div class="input-group">
-          <label>Time</label>
-          <input type="time" id="schedule-time" value="09:00"/>
+          <label class="caption" for="schedule-time">Time</label>
+          <input class="field" type="time" id="schedule-time" value="09:00"/>
         </div>
         <div class="input-group">
-          <label>Repeat</label>
-          <select id="schedule-repeat">
+          <label class="caption" for="schedule-repeat">Repeat</label>
+          <select class="field" id="schedule-repeat">
             <option value="daily">Daily</option>
             <option value="weekly">Weekly (choose days)</option>
             <option value="once">Once</option>
           </select>
         </div>
-        <div id="days-picker" style="display:none;">
-          <label style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;">Days</label>
-          <div class="days-row">
-            <div class="day-btn" data-day="Mon">Mon</div>
-            <div class="day-btn" data-day="Tue">Tue</div>
-            <div class="day-btn" data-day="Wed">Wed</div>
-            <div class="day-btn" data-day="Thu">Thu</div>
-            <div class="day-btn" data-day="Fri">Fri</div>
-            <div class="day-btn" data-day="Sat">Sat</div>
-            <div class="day-btn" data-day="Sun">Sun</div>
+        <div id="days-picker" hidden>
+          <span class="caption">Days</span>
+          <div class="days">
+            <button type="button" class="btn day-btn" data-day="Mon" aria-pressed="false">Mon</button>
+            <button type="button" class="btn day-btn" data-day="Tue" aria-pressed="false">Tue</button>
+            <button type="button" class="btn day-btn" data-day="Wed" aria-pressed="false">Wed</button>
+            <button type="button" class="btn day-btn" data-day="Thu" aria-pressed="false">Thu</button>
+            <button type="button" class="btn day-btn" data-day="Fri" aria-pressed="false">Fri</button>
+            <button type="button" class="btn day-btn" data-day="Sat" aria-pressed="false">Sat</button>
+            <button type="button" class="btn day-btn" data-day="Sun" aria-pressed="false">Sun</button>
           </div>
         </div>
       </div>
     </div>
 
-    <div style="display:flex;gap:8px;">
-      <button class="btn btn-secondary" id="btn-back-2">← Back</button>
-      <button class="btn btn-primary" id="btn-save-form" style="flex:1;">Save Form</button>
+    <div class="row">
+      <button type="button" class="btn" id="btn-back-2">← Back</button>
+      <button type="button" class="btn btn-primary grow" id="btn-save-form">Save Form</button>
     </div>
   </div>
-</div>
+
+  <button type="button" class="link" id="btn-cancel" style="display:block;margin:12px auto 0">Cancel and discard changes</button>
+</section>
 
 <!-- ══════════════════ SETTINGS TAB ══════════════════ -->
-<div class="view" id="tab-settings">
-  <div class="alert alert-info">
-    FormBot stores all data locally on your device. No data is sent to any server.
+<section class="view" id="tab-settings">
+  <div class="input-group">
+    <label class="caption" for="theme-select">Color theme</label>
+    <select class="field" id="theme-select">
+      <option value="system">Match system</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+      <option value="contrast">High contrast</option>
+    </select>
   </div>
 
-  <div class="input-group">
-    <label>Extension Info</label>
-  </div>
-  <div class="form-card">
-    <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted);">
-      <div> <strong style="color:var(--text);">FormBot</strong> v1.2.0</div>
-      <div><strong> All data stored locally via Chrome Storage</strong></div>
-      <div> <strong>Background scheduling via Chrome Alarms API</strong></div>
-      <div> <strong>Works with all Google Forms (docs.google.com/forms)</strong></div>
- <div><strong>❤️ Enjoying FormBot?</strong> Consider supporting the project, and a review or share goes a long way too!</div>
+  <div class="box" id="feedback-box" hidden>
+    <div class="option-label" style="margin-bottom:8px">Help and feedback</div>
+    <div class="row">
+      <button type="button" class="btn grow" id="btn-report-bug">Report a bug</button>
+      <button type="button" class="btn grow" id="btn-suggest">Suggest a feature</button>
     </div>
   </div>
 
-  <div class="divider"></div>
+  <div class="box">
+    <div class="option-label">FormBot <span id="version"></span></div>
+    <p class="help">Your forms and answers are stored on this device. FormBot has no servers.</p>
+  </div>
 
-  <button class="btn btn-danger" id="btn-clear-all" style="width:100%;">
-     Clear All Saved Forms
-  </button>
-</div>
+  <button type="button" class="btn btn-danger btn-block" id="btn-clear-all">Clear All Saved Forms</button>
+</section>
+
+<dialog id="confirm-dialog">
+  <p id="confirm-message"></p>
+  <form method="dialog" class="row">
+    <button class="btn grow" value="cancel">Cancel</button>
+    <button class="btn btn-primary grow" value="ok" id="confirm-ok">OK</button>
+  </form>
+</dialog>
+
 <script src="config.js"></script>
+<script src="dummy.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>

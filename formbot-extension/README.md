@@ -14,14 +14,17 @@
 | ✅ **Auto-Submit** | Optional: submit the form without any interaction |
 | 🔔 **Smart Popup** | If auto-submit is off, shows a popup with a one-click Submit button |
 | 🔒 **100% Local** | All data stored on-device via Chrome Storage — nothing sent to servers |
+| 📝 **Edit Saved Forms** | Change answers, nickname, link or schedule at any time |
+| 🎲 **Dummy Data** | Fill a form with made-up answers to try it out |
+| 🎨 **Themes** | Match system, light, dark or high contrast |
 
 ---
 
-## 📦 Installation (Developer Mode)
+## 📦 Installation
 
-Chrome extensions must be loaded in **Developer Mode** since this isn't on the Chrome Web Store yet.
+Install FormBot from the Chrome Web Store or Microsoft Edge Add-ons.
 
-### Steps:
+### Loading from source (Developer Mode):
 
 1. **Download / unzip** this folder somewhere on your computer
 2. Open Chrome and go to: `chrome://extensions`
@@ -40,12 +43,30 @@ Chrome extensions must be loaded in **Developer Mode** since this isn't on the C
 
 1. Click the FormBot icon in your toolbar
 2. Go to the **"+ Add Form"** tab
-3. **Step 1 – URL:** Paste your Google Form link + give it a nickname → click "Load Form Fields"
+3. **Step 1 – Link:** Paste your Google Form link, optionally add a nickname → click "Load Questions"
 4. **Step 2 – Answers:** Fill in your answers for each question (this is done once)
 5. **Step 3 – Schedule:** 
    - Toggle **Auto Submit** if you want it to submit without asking
    - Toggle **Schedule** and pick a time + repeat pattern
-6. Click **"💾 Save Form"**
+6. Click **"Save Form"**
+
+If the popup closes part-way through, your progress is restored the next time you open it.
+
+### Editing a Form
+
+Click **Edit** on a saved form, change what you need and click **Save Form**. **Cancel** leaves it as it was.
+
+### Dummy Data
+
+Click **"Add Dummy Data"** after pasting a link, or **"Generate Dummy Data"** on the answers step. Answers you typed yourself are kept.
+
+While a form contains dummy answers, Auto Submit and scheduling are off: FormBot fills it and you click Submit. Replace every dummy answer to turn those options back on. Only submit dummy data to forms you own or are allowed to test.
+
+Grid questions, file uploads and other unsupported items are skipped.
+
+### Themes and Feedback
+
+Choose a color theme in **Settings**. Bug report and feature request buttons appear there once their links are set in `popup/config.js`.
 
 ### Filling a Form Manually
 
@@ -55,7 +76,7 @@ Chrome extensions must be loaded in **Developer Mode** since this isn't on the C
 ### Scheduling
 
 - When the scheduled time hits, FormBot opens the form in a background tab, fills it, and either:
-  - **Auto-submits** (if enabled) → shows a Chrome notification
+  - **Auto-submits** (if enabled and every saved answer was filled) → shows a notification once the confirmation page loads
   - **Brings the tab to front** with the submit overlay
 
 ---
@@ -73,7 +94,10 @@ formbot-extension/
 │   └── icon128.png
 └── popup/
     ├── popup.html         # Extension popup UI
-    └── popup.js           # All popup logic
+    ├── popup.js           # All popup logic
+    ├── dummy.js           # Dummy data generator
+    ├── theme.js           # Color themes
+    └── config.js          # Support and feedback links
 ```
 
 ---
@@ -82,12 +106,10 @@ formbot-extension/
 
 | Permission | Why |
 |---|---|
-| `activeTab` | To interact with the current Google Form tab |
 | `storage` | To save form configurations locally |
 | `alarms` | To schedule automatic form-fills |
 | `notifications` | To show "Form Submitted" Chrome notifications |
-| `scripting` | To inject the filler script into form tabs |
-| `tabs` | To open/find/manage form tabs |
+| Access to `docs.google.com/forms` and `forms.gle` | To read and fill your Google Forms |
 
 ---
 
@@ -97,7 +119,6 @@ formbot-extension/
 - [ ] Multiple answer profiles per form (e.g., "Present" / "Absent")
 - [ ] Google Calendar integration for smart scheduling
 - [ ] Export/import form configs
-- [ ] Chrome Web Store listing
 
 ---
 
@@ -106,6 +127,8 @@ formbot-extension/
 - Google Forms occasionally changes their internal DOM structure; field extraction may need updates
 - Forms that require sign-in must be opened in a signed-in Chrome profile
 - The extension won't work on PDFs or non-Google-Forms pages
+- Only the first page of a multi-page form is filled
+- Time questions are only recognised when Google Forms is displayed in English
 
 ---
 
