@@ -4,3 +4,4 @@ const CONFIG = {
   BUG_REPORT_URL: "https://forms.gle/jJmD3nGKPUSUW6mF6",
   FEATURE_REQUEST_URL: "https://forms.gle/jJmD3nGKPUSUW6mF6",
 };
+  

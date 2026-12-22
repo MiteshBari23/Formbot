@@ -1,8 +1,10 @@
 // content.js - Injected into Google Forms pages
 
 (function () {
-  let isExtracting = false;
   let isReloading = false; // true once the page is about to be replaced
+  let nextBlocked = false; // true when "Next" was clicked but the page stayed
+
+  const ITEM_SELECTOR = '[role="listitem"], .freebirdFormviewerViewItemsItemItem';
 
   // ─── Listen for messages from popup / background ───────────────────────────
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -10,13 +12,30 @@
       sendResponse({ fields: extractFormFields() });
     }
 
-    if (msg.action === "FILL_FORM") {
-      fillForm(msg.answers, msg.autoSubmit, msg.knownTitles).then(sendResponse);
+    // Fills the questions of the page on screen; the background moves between pages
+    if (msg.action === "FILL_PAGE") {
+      fillPage(msg.answers, msg.knownTitles).then(sendResponse);
       return true; // keep channel open for async
     }
 
+    if (msg.action === "NEXT_PAGE") {
+      sendResponse({ ok: goToNextPage() });
+    }
+
+    if (msg.action === "SUBMIT") {
+      const button = findSubmitButton();
+      // Delayed so the response reaches the background before the page changes
+      if (button) setTimeout(() => button.click(), 800);
+      sendResponse({ ok: Boolean(button) });
+    }
+
+    if (msg.action === "SHOW_OVERLAY") {
+      showFillOverlay(msg.filled, msg.total, msg.changed, msg.notes || []);
+      sendResponse({ ok: true });
+    }
+
     if (msg.action === "PING") {
-      sendResponse({ ok: !isReloading });
+      sendResponse({ ok: !isReloading, blocked: nextBlocked });
     }
 
     if (msg.action === "GET_PREFILL_URL") {
@@ -32,24 +51,127 @@
     }
   });
 
-  // ─── Extract all question fields from the rendered form ───────────────────
+  // ─── Question titles ──────────────────────────────────────────────────────
+  function titleOf(container) {
+    const titleEl =
+      container.querySelector('[role="heading"]') ||
+      container.querySelector(".freebirdFormviewerViewItemsItemItemTitle") ||
+      container.querySelector(".M7eMe");
+    return titleEl?.innerText.trim() || "";
+  }
+
+  // Titles read from the page and from the form data can differ in spacing or
+  // a trailing "*", so they are compared in this form
+  const normTitle = (s) =>
+    String(s ?? "").replace(/\s+/g, " ").replace(/\s*\*$/, "").trim();
+
+  // Returns a function giving the saved answer key for a question title
+  function answerLookup(answers) {
+    const byNorm = new Map();
+    Object.keys(answers || {}).forEach((key) => byNorm.set(normTitle(key), key));
+    return (title) =>
+      Object.prototype.hasOwnProperty.call(answers || {}, title)
+        ? title
+        : byNorm.get(normTitle(title));
+  }
+
+  function isRequired(container) {
+    return (
+      container.querySelector('[aria-required="true"]') !== null ||
+      container.querySelector(".freebirdFormviewerViewItemsItemRequiredAsterisk") !== null
+    );
+  }
+
+  // ─── Every page of the form, from the data Google embeds in the page ──────
+  // The page shows one section at a time, but FB_PUBLIC_LOAD_DATA_ lists all
+  // questions. Item: [id, title, description, type, [[entryId, options, required, …]]]
+  const LOAD_TYPES = {
+    0: "text", 1: "textarea", 2: "radio", 3: "dropdown", 4: "checkbox",
+    5: "radio", 7: "unsupported", 9: "date", 10: "time", 13: "file",
+  };
+  const PAGE_BREAK = 8;
+
+  function readLoadData() {
+    for (const script of document.scripts) {
+      const text = script.textContent;
+      const at = text.indexOf("FB_PUBLIC_LOAD_DATA_");
+      if (at === -1) continue;
+      try {
+        return JSON.parse(text.slice(text.indexOf("[", at), text.lastIndexOf("]") + 1));
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  // Array of pages, each an array of questions; null when the data is missing
+  function readFormPages() {
+    const items = readLoadData()?.[1]?.[1];
+    if (!Array.isArray(items)) return null;
+
+    const pages = [[]];
+    for (const item of items) {
+      if (!Array.isArray(item)) continue;
+      if (item[3] === PAGE_BREAK) {
+        pages.push([]);
+        continue;
+      }
+      let type = LOAD_TYPES[item[3]];
+      const title = typeof item[1] === "string" ? item[1].trim() : "";
+      if (!type || !title) continue; // descriptions, images and videos
+
+      const entry = item[4]?.[0] || [];
+      if (type === "date" && entry[7]?.[0]) type = "datetime"; // [includeTime, includeYear]
+      const options = ["radio", "dropdown", "checkbox"].includes(type)
+        ? (entry[1] || []).map((o) => o?.[0]).filter((l) => typeof l === "string" && l)
+        : [];
+
+      pages[pages.length - 1].push({
+        title,
+        type,
+        options,
+        required: entry[2] === 1,
+        entryId: entry[0],
+      });
+    }
+    return pages;
+  }
+
+  // ─── Extract all question fields of the form ──────────────────────────────
+  // The page on screen is read from the page itself; the other pages of a
+  // multi-page form come from the embedded form data.
   function extractFormFields() {
+    const onPage = extractPageFields();
+    const pages = readFormPages();
+    if (!pages || pages.length < 2) return onPage;
+
+    const here = new Set(onPage.map((f) => normTitle(f.title)));
+    const current = pages.findIndex((page) =>
+      page.some((q) => here.has(normTitle(q.title))),
+    );
+    // The data does not match what is on screen: trust the screen
+    if (current === -1 && onPage.length > 0) return onPage;
+
+    const fields = [];
+    pages.forEach((page, i) => {
+      const source = i === current ? onPage : page;
+      source.forEach(({ title, type, options, required }) =>
+        fields.push({ title, type, options, required, page: i + 1 }),
+      );
+    });
+    return fields.map((f, idx) => ({ id: `field_${idx}`, ...f }));
+  }
+
+  // ─── Extract the question fields of the page on screen ────────────────────
+  function extractPageFields() {
     const fields = [];
 
     // Google Forms renders questions inside [data-params] divs or role="listitem"
-    const questionContainers = document.querySelectorAll(
-      '[role="listitem"], .freebirdFormviewerViewItemsItemItem',
-    );
+    const questionContainers = document.querySelectorAll(ITEM_SELECTOR);
 
     questionContainers.forEach((container, idx) => {
-      // Question title
-      const titleEl =
-        container.querySelector('[role="heading"]') ||
-        container.querySelector(".freebirdFormviewerViewItemsItemItemTitle") ||
-        container.querySelector(".M7eMe");
-
-      if (!titleEl) return;
-      const title = titleEl.innerText.trim();
+      const title = titleOf(container);
       if (!title) return;
 
       // Detect field type
@@ -68,7 +190,9 @@
       let type = "text";
       let options = [];
 
-      if (isGrid) {
+      if (readQuestionData(container)?.type === 13) {
+        type = "file"; // file upload: the user attaches the file
+      } else if (isGrid) {
         type = "unsupported";
       } else if (radios.length > 0) {
         type = "radio";
@@ -102,13 +226,7 @@
         type = "unsupported"; // section text, file upload and similar
       }
 
-      const required =
-        container.querySelector('[aria-required="true"]') !== null ||
-        container.querySelector(
-          ".freebirdFormviewerViewItemsItemRequiredAsterisk",
-        ) !== null;
-
-      fields.push({ id: `field_${idx}`, title, type, options, required });
+      fields.push({ id: `field_${idx}`, title, type, options, required: isRequired(container) });
     });
 
     return fields;
@@ -117,27 +235,46 @@
   // ─── Dropdowns are filled through a pre-filled link ───────────────────────
   // Their menus do not respond reliably to simulated clicks, but Google Forms
   // selects the value itself when it is passed as entry.<id>=<value>.
+  // Dropdowns on later pages are included too: the values carry across pages.
   // Returns that link, or null when no dropdown needs filling.
   function getPrefillUrl(answers) {
     const url = new URL(location.href);
+    const keyFor = answerLookup(answers);
     let needed = false;
 
+    const add = (entryId, answer) => {
+      const param = `entry.${entryId}`;
+      if (entryId == null || url.searchParams.get(param) === answer) return;
+      url.searchParams.set(param, answer);
+      needed = true;
+    };
+
+    // Dropdowns on screen, skipping those already showing the answer
+    const onScreen = new Set();
     document.querySelectorAll('[role="listitem"]').forEach((container) => {
-      const title = container.querySelector('[role="heading"]')?.innerText.trim();
-      if (!title || !Object.prototype.hasOwnProperty.call(answers, title)) return;
+      const title = titleOf(container);
+      const key = title ? keyFor(title) : undefined;
+      if (key === undefined) return;
 
       const question = readQuestionData(container);
       if (question?.type !== 3) return; // 3 = dropdown
+      onScreen.add(normTitle(title));
 
-      const answer = answers[title];
+      const answer = answers[key];
       const options = [...container.querySelectorAll('[role="option"]')].filter(
         (o) => o.getAttribute("data-value") === answer,
       );
       if (!options.length) return;
       if (options.some((o) => o.getAttribute("aria-selected") === "true")) return;
+      add(question.entryId, answer);
+    });
 
-      url.searchParams.set(`entry.${question.entryId}`, answer);
-      needed = true;
+    // Dropdowns on the other pages
+    (readFormPages() || []).flat().forEach((q) => {
+      if (q.type !== "dropdown" || onScreen.has(normTitle(q.title))) return;
+      const key = keyFor(q.title);
+      if (key === undefined || !q.options.includes(answers[key])) return;
+      add(q.entryId, answers[key]);
     });
 
     if (!needed) return null;
@@ -160,63 +297,100 @@
   // ─── Fill the form with stored answers ────────────────────────────────────
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  async function fillForm(answers, autoSubmit, knownTitles) {
-    const total = Object.keys(answers || {}).length;
-    if (total === 0) return { filled: 0, total, submitting: false };
+  // Fills the page on screen. Results use the saved answer keys, so the
+  // background can add up the pages.
+  async function fillPage(answers, knownTitles) {
+    const keyFor = answerLookup(answers);
+    const known = knownTitles ? new Set(knownTitles.map(normTitle)) : null;
 
     // Compare the page with the saved form before anything is changed
-    const onPage = extractFormFields();
-    const missing = Object.keys(answers).filter(
-      (title) => !onPage.some((f) => f.title === title),
-    );
-    const added = knownTitles
-      ? onPage
-          .filter((f) => f.type !== "unsupported" && !knownTitles.includes(f.title))
+    const pageFields = extractPageFields();
+    const added = known
+      ? pageFields
+          .filter((f) => f.type !== "unsupported" && f.type !== "file")
+          .filter((f) => !known.has(normTitle(f.title)))
           .map((f) => f.title)
       : [];
 
-    const questionContainers = document.querySelectorAll(
-      '[role="listitem"], .freebirdFormviewerViewItemsItemItem',
-    );
-
     const succeeded = new Set();
     const failed = new Set();
+    const files = []; // required file uploads, which the user must attach
 
     // One question at a time: opening a dropdown must not overlap other clicks
-    for (const container of questionContainers) {
-      const titleEl =
-        container.querySelector('[role="heading"]') ||
-        container.querySelector(".freebirdFormviewerViewItemsItemItemTitle") ||
-        container.querySelector(".M7eMe");
+    for (const container of document.querySelectorAll(ITEM_SELECTOR)) {
+      const title = titleOf(container);
+      if (!title) continue;
 
-      if (!titleEl) continue;
-      const title = titleEl.innerText.trim();
-      if (!Object.prototype.hasOwnProperty.call(answers, title)) continue;
+      if (readQuestionData(container)?.type === 13) {
+        if (isRequired(container)) files.push(title);
+        continue;
+      }
+
+      const key = keyFor(title);
+      if (key === undefined) continue;
 
       let ok = false;
       try {
-        ok = await fillQuestion(container, answers[title]);
+        ok = await fillQuestion(container, answers[key]);
       } catch (err) {
         console.error("FormBot could not fill:", title, err);
       }
-      (ok ? succeeded : failed).add(title);
+      (ok ? succeeded : failed).add(key);
+    }
+    failed.forEach((key) => succeeded.delete(key));
+
+    // Saved answers whose question is no longer anywhere in the form, so that
+    // questions on pages skipped by branching are not taken for removed ones
+    const pages = readFormPages();
+    let notInForm = null;
+    if (pages) {
+      const inForm = new Set(pages.flat().map((q) => normTitle(q.title)));
+      notInForm = Object.keys(answers || {}).filter(
+        (key) => !inForm.has(normTitle(key)) && !succeeded.has(key) && !failed.has(key),
+      );
     }
 
-    failed.forEach((title) => succeeded.delete(title));
-    const filled = succeeded.size;
+    return {
+      succeeded: [...succeeded],
+      failed: [...failed],
+      added,
+      files,
+      notInForm,
+      hasNext: Boolean(findNextButton()),
+      hasSubmit: Boolean(findSubmitButton()),
+    };
+  }
 
-    // Only auto-submit when every saved answer made it into the form
-    const submitBtn = findSubmitButton();
-    const submitting = Boolean(autoSubmit && filled === total && submitBtn);
+  // ─── Moving to the next page ──────────────────────────────────────────────
+  // "Next" usually loads a new page, which brings a fresh copy of this script.
+  // If this page is still here a few seconds later, either the form moved on in
+  // place or it refused (an unanswered required question): PING tells which.
+  function pageSignature() {
+    return [...document.querySelectorAll(ITEM_SELECTOR)].map(titleOf).join("\n");
+  }
 
-    if (submitting) {
-      // Delayed so the response reaches the background before the page changes
-      setTimeout(() => submitBtn.click(), 800);
-    } else {
-      showFillOverlay(filled, total, missing.length + added.length > 0);
-    }
+  function goToNextPage() {
+    const button = findNextButton();
+    if (!button) return false;
 
-    return { filled, total, submitting, missing, added };
+    const before = pageSignature();
+    isReloading = true;
+    nextBlocked = false;
+    setTimeout(() => button.click(), 300);
+
+    (async () => {
+      for (let i = 0; i < 30; i++) {
+        await sleep(200);
+        if (pageSignature() !== before) {
+          await sleep(1000); // let the new questions finish rendering
+          isReloading = false;
+          return;
+        }
+      }
+      nextBlocked = true;
+      isReloading = false;
+    })();
+    return true;
   }
 
   // Returns true only if the answer is now in the form
@@ -379,6 +553,18 @@
     );
   }
 
+  // "Next" on multi-page forms; "Back" sits beside it, so it is matched exactly
+  function findNextButton() {
+    return (
+      document.querySelector('[role="button"][jsname="OCpkoe"]') ||
+      document.querySelector(".freebirdFormviewerViewNavigationNextButton") ||
+      [...document.querySelectorAll('[role="button"]')].find(
+        (b) => b.textContent.trim() === "Next",
+      ) ||
+      null
+    );
+  }
+
   // ─── Overlay UI shown after filling (not auto-submitted) ──────────────────
   // Built with DOM calls: inline <script> and onclick do not run on this page.
   const OVERLAY_COLORS = {
@@ -393,7 +579,7 @@
     return OVERLAY_COLORS[theme] || OVERLAY_COLORS[dark ? "dark" : "light"];
   }
 
-  async function showFillOverlay(filled, total, changed) {
+  async function showFillOverlay(filled, total, changed, notes = []) {
     const colors = await getOverlayColors();
     document.getElementById("formbot-overlay")?.remove();
 
@@ -437,6 +623,9 @@
         make("div", "font-size:12px;font-weight:600;", "This form has changed. Please review it."),
       );
     }
+    notes.forEach((note) =>
+      heading.append(make("div", "font-size:12px;max-width:280px;", note)),
+    );
     header.append(icon, heading, dismiss);
 
     const actions = make("div", "display:flex;gap:8px;");

@@ -444,7 +444,7 @@ function renderFieldInputs() {
     const titleHTML = field.manual
       ? `<input type="text" class="field title-edit" value="${esc(field.title)}"
            aria-label="Question text" placeholder="Exact question text from the form"/>`
-      : `<div class="question-title">${esc(field.title)}${field.required ? '<span class="required">*</span>' : ""}<small>${esc(field.type)}</small></div>`;
+      : `<div class="question-title">${esc(field.title)}${field.required ? '<span class="required">*</span>' : ""}<small>${esc(field.type)}${field.page ? ` · page ${esc(field.page)}` : ""}</small></div>`;
 
     const label = `aria-label="Answer for ${esc(field.title)}"`;
     let inputHTML;
@@ -464,6 +464,8 @@ function renderFieldInputs() {
       inputHTML = `<textarea class="field answer" ${label} placeholder="Your answer…">${esc(field.value)}</textarea>`;
     } else if (field.type === "unsupported") {
       inputHTML = `<p class="help">FormBot cannot fill this item.</p>`;
+    } else if (field.type === "file") {
+      inputHTML = `<p class="help">File upload: FormBot fills the rest and stops here so you can attach the file.</p>`;
     } else if (DATE_PARTS[field.type]) {
       inputHTML = renderDateParts(field);
     } else {

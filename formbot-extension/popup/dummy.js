@@ -48,6 +48,7 @@ function generateDummyAnswer(field, rand = Math.random) {
     case "datetime":
       return `${date()}T${time()}`;
     case "unsupported":
+    case "file":
       return null;
   }
 

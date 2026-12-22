@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FormBot demo (20s)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:#0f172a;font-family:"Segoe UI",system-ui,sans-serif;color:#fff}
+#stage{position:relative;width:1280px;height:720px;overflow:hidden;background:linear-gradient(135deg,#4f46e5,#7c3aed 55%,#0ea5e9)}
+.bubble{position:absolute;border-radius:50%;background:#fff;opacity:.07}
+.scene{position:absolute;inset:0;opacity:0}
+.big{font-size:70px;font-weight:800;letter-spacing:-2px;line-height:1.05}
+.cap{position:absolute;left:0;right:0;top:56px;text-align:center;font-size:40px;font-weight:700;letter-spacing:-.5px}
+.cap small{display:block;font-size:20px;font-weight:500;opacity:.8;margin-top:6px}
+.card{background:#fff;color:#1e293b;border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.35)}
+.abs{position:absolute}
+.pill{display:inline-block;padding:6px 14px;border-radius:99px;font-weight:600;font-size:18px}
+.field{border:2px solid #e2e8f0;border-radius:10px;padding:10px 14px;font-size:18px;height:46px;background:#f8fafc;white-space:nowrap;overflow:hidden}
+.lab{font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.8px;margin:12px 0 5px}
+.tile{width:340px;height:170px;padding:22px;border-radius:20px;background:rgba(255,255,255,.14);border:1.5px solid rgba(255,255,255,.28);backdrop-filter:blur(6px)}
+.tile b{display:block;font-size:26px;margin:6px 0 4px}
+.tile span{font-size:18px;opacity:.88}
+.tile i{font-style:normal;font-size:38px}
+.road{display:flex;align-items:center;gap:18px;font-size:34px;font-weight:700;padding:18px 28px;border-radius:18px;background:rgba(255,255,255,.15);border:1.5px solid rgba(255,255,255,.3);width:760px}
+.road em{font-style:normal;font-size:20px;font-weight:500;opacity:.8;margin-left:auto}
+.caret::after{content:"|";opacity:.7}
+</style></head><body>
+<div id="stage">
+  <div class="bubble" style="width:260px;height:260px;left:60px;top:-80px"></div>
+  <div class="bubble" style="width:420px;height:420px;left:880px;top:420px"></div>
+
+  <!-- SCENE 1: problem -->
+  <div class="scene" id="s1">
+    <div class="abs" style="left:90px;top:170px">
+      <div class="big" id="s1a">Same form.</div>
+      <div class="big" id="s1b">Same answers.</div>
+      <div class="big" id="s1c" style="color:#fde047">Every. Single. Day.</div>
+    </div>
+    <div id="days"></div>
+    <div class="abs pill" id="s1n" style="left:90px;top:520px;background:rgba(255,255,255,.18);font-size:26px;padding:10px 22px">365 forms a year…</div>
+  </div>
+
+  <!-- SCENE 2: setup -->
+  <div class="scene" id="s2">
+    <div class="cap" id="s2cap"></div>
+    <div class="card abs" style="left:420px;top:150px;width:440px;height:520px;padding:0;overflow:hidden">
+      <div style="background:linear-gradient(90deg,#4f46e5,#0ea5e9);color:#fff;padding:14px 20px;font-weight:700;font-size:20px;display:flex;align-items:center;gap:10px"><img src="../../formbot-extension/icons/icon48.png" width="28" height="28"> FormBot</div>
+      <div id="pA" class="abs" style="left:22px;right:22px;top:76px">
+        <div class="lab">Google Form link</div><div class="field" id="url"></div>
+        <div class="lab">Nickname</div><div class="field" id="nick"></div>
+        <div id="det" class="pill" style="margin-top:22px;background:#dcfce7;color:#166534">✓ 4 questions detected</div>
+      </div>
+      <div id="pB" class="abs" style="left:22px;right:22px;top:76px">
+        <div class="lab">Full name</div><div class="field" id="f1"></div>
+        <div class="lab">Class</div><div class="field" id="f2"></div>
+        <div class="lab">Present today?</div><div class="field" id="f3"></div>
+        <div class="lab">Date</div><div class="field" id="f4" style="color:#4f46e5;font-weight:600"></div>
+      </div>
+      <div id="pC" class="abs" style="left:22px;right:22px;top:76px">
+        <div class="lab">Auto-submit</div><div class="field" style="display:flex;justify-content:space-between;align-items:center">Submit automatically <span id="tg1" style="width:46px;height:26px;border-radius:99px;background:#cbd5e1;position:relative;display:inline-block"><span id="k1" style="position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff"></span></span></div>
+        <div class="lab">Schedule</div><div class="field" style="display:flex;justify-content:space-between;align-items:center">Run on a schedule <span id="tg2" style="width:46px;height:26px;border-radius:99px;background:#cbd5e1;position:relative;display:inline-block"><span id="k2" style="position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff"></span></span></div>
+        <div class="lab">Time &amp; repeat</div><div class="field" id="when">09:00 AM · Daily</div>
+        <div id="save" class="abs" style="left:0;right:0;top:300px;background:#4f46e5;color:#fff;border-radius:12px;text-align:center;padding:14px;font-weight:700;font-size:20px">Save Form</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCENE 3: runs itself -->
+  <div class="scene" id="s3">
+    <div class="cap">Then it runs by itself<small>in the background · even while you do something else</small></div>
+    <div class="card abs" style="left:90px;top:230px;width:280px;height:300px;text-align:center;padding-top:36px">
+      <div style="font-size:70px" id="alarm">⏰</div>
+      <div style="font-size:64px;font-weight:800;letter-spacing:-2px;color:#4f46e5" id="clock">08:59</div>
+      <div style="font-size:20px;color:#64748b;margin-top:6px">Daily Attendance</div>
+    </div>
+    <div class="card abs" style="left:430px;top:190px;width:420px;height:400px;padding:0;overflow:hidden">
+      <div style="background:#673ab7;color:#fff;padding:16px 22px;font-size:22px;font-weight:700">Daily Attendance</div>
+      <div style="padding:6px 22px">
+        <div class="lab">Full name</div><div class="field" id="g1"></div>
+        <div class="lab">Class</div><div class="field" id="g2"></div>
+        <div class="lab">Present today?</div><div class="field" id="g3"></div>
+      </div>
+      <div id="sub" class="abs" style="right:22px;bottom:16px;background:#673ab7;color:#fff;border-radius:8px;padding:9px 22px;font-weight:700">Submit</div>
+    </div>
+    <div class="card abs" id="toast" style="left:900px;top:300px;width:300px;padding:20px 22px;display:flex;gap:14px;align-items:center">
+      <div style="font-size:42px">✅</div><div><b style="font-size:20px">Form submitted</b><div style="color:#64748b;font-size:16px;margin-top:2px">Daily Attendance · 09:00</div></div>
+    </div>
+  </div>
+
+  <!-- SCENE 4: features -->
+  <div class="scene" id="s4">
+    <div class="cap">Built to be trusted<small>everything you need, nothing you don't</small></div>
+    <div id="tiles"></div>
+  </div>
+
+  <!-- SCENE 5: roadmap -->
+  <div class="scene" id="s5">
+    <div class="cap">What's next 🔮<small>FormBot keeps getting smarter</small></div>
+    <div id="road"></div>
+  </div>
+
+  <!-- SCENE 6: end -->
+  <div class="scene" id="s6" style="text-align:center">
+    <img src="../../formbot-extension/icons/icon128.png" width="150" height="150" id="logo" style="position:absolute;left:565px;top:130px;filter:drop-shadow(0 16px 30px rgba(0,0,0,.35))">
+    <div class="big" style="position:absolute;left:0;right:0;top:305px;font-size:96px" id="e1">FormBot</div>
+    <div style="position:absolute;left:0;right:0;top:420px;font-size:40px;font-weight:600" id="e2">Set it once. Never fill it again.</div>
+    <div style="position:absolute;left:0;right:0;top:520px" id="e3"><span class="pill" style="background:#fff;color:#4f46e5;font-size:26px;padding:12px 30px">Free for Chrome &amp; Edge</span></div>
+    <div style="position:absolute;left:0;right:0;top:600px;font-size:20px;opacity:.85" id="e4">🔒 100% local · no servers · no accounts</div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const pr=(t,a,b)=>cl((t-a)/(b-a));
+const eo=x=>1-Math.pow(1-x,3);
+const eb=x=>{const c=1.70158;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const typ=(s,t,a,b)=>s.slice(0,Math.round(s.length*pr(t,a,b)));
+// scene windows: [start,end]
+const W={s1:[0,3.4],s2:[3.0,8.8],s3:[8.4,13.0],s4:[12.6,16.8],s5:[16.4,19.0],s6:[18.6,20.1]};
+function vis(id,t){const [a,b]=W[id];const f=0.4;let o=Math.min(pr(t,a,a+f),1-pr(t,b-f,b));if(id==='s1')o=1-pr(t,b-f,b);if(id==='s6')o=pr(t,a,a+f);$(id).style.opacity=o;$(id).style.display=o<=0?'none':'block';}
+
+// build dynamic bits
+const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+$('days').innerHTML=days.map((d,i)=>`<div class="card abs dc" style="left:${770+(i%3)*165}px;top:${150+Math.floor(i/3)*190}px;width:145px;height:170px;padding:16px;font-size:20px;font-weight:700"><div style="color:#673ab7">${d}</div><div style="height:10px;background:#e2e8f0;border-radius:5px;margin-top:14px"></div><div style="height:10px;background:#e2e8f0;border-radius:5px;margin-top:10px;width:70%"></div><div style="height:10px;background:#e2e8f0;border-radius:5px;margin-top:10px;width:85%"></div><div style="margin-top:14px;font-size:30px">😮‍💨</div></div>`).join('');
+const T=[['⏰','Daily · weekly · once','Pick a time, FormBot does the rest'],['✅','Auto-submit','Or review with a one-click overlay'],['⏳','Missed-run protection','Asleep at 9? Get a Fill now button'],['⚠️','Change warnings','Form edited? Review the changes'],['🎲','Dummy data','Test safely with made-up answers'],['🔒','100% local','Answers never leave your device']];
+$('tiles').innerHTML=T.map((x,i)=>`<div class="tile abs tl" style="left:${100+(i%3)*370}px;top:${190+Math.floor(i/3)*205}px"><i>${x[0]}</i><b>${x[1]}</b><span>${x[2]}</span></div>`).join('');
+const R=[['📄','Multi-page forms','fill every page'],['🎭','Answer profiles','Present / Absent'],['🦊','Firefox support','more browsers'],['🧩','Microsoft Forms & Typeform','more form types']];
+$('road').innerHTML=R.map((x,i)=>`<div class="road abs rd" style="left:260px;top:${190+i*100}px"><span style="font-size:40px">${x[0]}</span>${x[1]}<em>${x[2]}</em></div>`).join('');
+
+function render(t){
+  for(const k in W)vis(k,t);
+  // s1
+  [['s1a',.2],['s1b',.9],['s1c',1.6]].forEach(([id,s])=>{const p=eo(pr(t,s,s+.5));$(id).style.opacity=p;$(id).style.transform=`translateX(${(1-p)*-60}px)`});
+  document.querySelectorAll('.dc').forEach((e,i)=>{const p=eb(pr(t,.6+i*.2,1.0+i*.2));e.style.opacity=pr(t,.6+i*.2,.8+i*.2);e.style.transform=`scale(${.3+.7*p}) rotate(${(1-p)*-12+(i%2?2:-2)}deg)`});
+  const n=pr(t,1.8,2.9);$('s1n').style.opacity=n;$('s1n').textContent=`${Math.round(n*365)} forms a year…`;
+  // s2
+  const cap=t<5.2?['1 · Paste the link','FormBot reads every question for you']:t<6.9?['2 · Answer once','Saved on your device — reused every run']:['3 · Pick a schedule','Daily, weekly or one-time'];
+  $('s2cap').innerHTML=`${cap[0]}<small>${cap[1]}</small>`;
+  const sc=eo(pr(t,3.0,3.6));$('s2').children[1]&&0;
+  $('s2').querySelector('.card').style.transform=`translateY(${(1-sc)*60}px)`;
+  $('pA').style.display=t<5.2?'block':'none';$('pB').style.display=(t>=5.2&&t<6.9)?'block':'none';$('pC').style.display=t>=6.9?'block':'none';
+  $('url').textContent=typ('docs.google.com/forms/d/e/1FAIpQLSd…',t,3.5,4.5);$('nick').textContent=typ('Daily Attendance',t,4.4,5.0);
+  $('det').style.opacity=pr(t,4.9,5.1)*(t<5.2?1:0);
+  $('f1').textContent=typ('Mitesh Bari',t,5.3,5.8);$('f2').textContent=typ('10-B',t,5.8,6.0);$('f3').textContent=t>6.1?'● Yes':'';$('f4').textContent=t>6.4?'✨ Today (auto)':'';
+  const on=(k,tg,tt)=>{const p=pr(t,tt,tt+.2);$(tg).style.background=p>.5?'#4f46e5':'#cbd5e1';$(k).style.left=(3+22*p)+'px'};
+  on('k1','tg1',7.2);on('k2','tg2',7.5);$('when').style.borderColor=t>7.8?'#4f46e5':'#e2e8f0';
+  const sp=t>8.0&&t<8.4?1.06:1;$('save').style.transform=`scale(${sp})`;$('save').style.background=t>8.1?'#16a34a':'#4f46e5';$('save').textContent=t>8.1?'✓ Saved':'Save Form';
+  // s3
+  const m=pr(t,8.8,10.0);$('clock').textContent=m<1?(m>.5?'08:59':'08:59'):'09:00';
+  $('clock').textContent=t<9.7?'08:59':'09:00';$('alarm').style.transform=t>9.7?`rotate(${Math.sin(t*50)*14}deg) scale(1.15)`:'none';
+  $('g1').textContent=typ('Mitesh Bari',t,9.9,10.4);$('g2').textContent=typ('10-B',t,10.4,10.7);$('g3').textContent=t>10.9?'● Yes':'';
+  $('sub').style.transform=t>11.5?'scale(.92)':'scale(1)';$('sub').style.background=t>11.5?'#16a34a':'#673ab7';
+  const tp=eb(pr(t,11.7,12.2));$('toast').style.opacity=pr(t,11.7,11.9);$('toast').style.transform=`translateX(${(1-tp)*80}px)`;
+  // s4
+  document.querySelectorAll('.tl').forEach((e,i)=>{const p=eb(pr(t,13.0+i*.35,13.4+i*.35));e.style.opacity=pr(t,13.0+i*.35,13.2+i*.35);e.style.transform=`translateY(${(1-p)*40}px) scale(${.85+.15*p})`});
+  // s5
+  document.querySelectorAll('.rd').forEach((e,i)=>{const p=eo(pr(t,16.9+i*.4,17.4+i*.4));e.style.opacity=p;e.style.transform=`translateX(${(1-p)*140}px)`});
+  // s6
+  const lp=eb(pr(t,18.7,19.2));$('logo').style.transform=`scale(${lp}) rotate(${(1-lp)*-30}deg)`;
+  [['e1',18.9],['e2',19.1],['e3',19.3],['e4',19.5]].forEach(([id,s])=>{const p=eo(pr(t,s,s+.3));$(id).style.opacity=p;$(id).style.transform=`translateY(${(1-p)*24}px)`});
+}
+window.render=render;
+const q=new URLSearchParams(location.search);
+if(q.has('manual')){render(0)}else{const t0=performance.now();(function loop(){const t=((performance.now()-t0)/1000)%21;render(t);requestAnimationFrame(loop)})()}
+</script></body></html>

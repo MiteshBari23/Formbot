@@ -2,7 +2,7 @@
 // An imported file is untrusted: only known properties with valid values are kept.
 
 const EXPORT_APP = "FormBot";
-const FIELD_TYPES = ["text", "textarea", "radio", "checkbox", "dropdown", "date", "time", "datetime", "unsupported"];
+const FIELD_TYPES = ["text", "textarea", "radio", "checkbox", "dropdown", "date", "time", "datetime", "unsupported", "file"];
 const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function buildExport(forms) {
@@ -23,6 +23,7 @@ function cleanField(raw) {
   if (isAnswer(raw.dummyValue)) field.dummyValue = raw.dummyValue;
   if (raw.manual === true) field.manual = true;
   if (raw.required === true) field.required = true;
+  if (Number.isInteger(raw.page) && raw.page > 0) field.page = raw.page;
   return field;
 }
 

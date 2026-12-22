@@ -198,24 +198,38 @@ async function openAndFill(form, active) {
       await chrome.tabs.update(tab.id, { active: true });
     }
 
-    const result = await chrome.tabs.sendMessage(tab.id, {
-      action: "FILL_FORM",
-      answers: form.answers,
-      autoSubmit,
-      knownTitles: knownTitles(form),
-    });
-
-    const counts = `${result?.filled ?? 0} of ${result?.total ?? 0} answers filled`;
+    const result = await fillAllPages(tab.id, form);
+    const counts = `${result.filled} of ${result.total} answers filled`;
     const changes = describeChanges(result);
 
+    // Only auto-submit when every answer made it in and the last page is reached
+    result.submitting = Boolean(
+      autoSubmit && result.complete && result.onLastPage &&
+      (await chrome.tabs.sendMessage(tab.id, { action: "SUBMIT" }))?.ok,
+    );
+
+    if (!result.submitting) {
+      await chrome.tabs.sendMessage(tab.id, {
+        action: "SHOW_OVERLAY",
+        filled: result.filled,
+        total: result.total,
+        changed: result.missing.length + result.added.length > 0,
+        notes: result.notes,
+      });
+    }
+
     if (!autoSubmit) {
-      const complete = result && result.filled === result.total;
-      await setStatus(form.id, complete ? "filled" : "incomplete", `${counts}, ready for you to submit`, result);
+      await setStatus(
+        form.id,
+        result.complete ? "filled" : "incomplete",
+        `${counts}, ready for you to ${result.onLastPage ? "submit" : "finish"}`,
+        result,
+      );
       if (changes) notify("FormBot – Form Changed", `"${form.name}":${changes}`);
       return;
     }
 
-    if (!result?.submitting) {
+    if (!result.submitting) {
       await chrome.tabs.update(tab.id, { active: true });
       await setStatus(form.id, "incomplete", `Not submitted, ${counts}`, result);
       notify(
@@ -251,6 +265,78 @@ async function openAndFill(form, active) {
     await setStatus(form.id, "failed", "Could not fill the form");
     notify("FormBot – Could Not Fill Form", `Something went wrong with "${form.name}".`);
   }
+}
+
+// ─── Fill every page of a multi-page form ────────────────────────────────────
+// Fills the page on screen, clicks "Next", and repeats. Stops on the last page,
+// when the form will not move on, or at a required file upload.
+const MAX_PAGES = 30;
+
+async function fillAllPages(tabId, form) {
+  const answers = form.answers || {};
+  const succeeded = new Set();
+  const failed = new Set();
+  const added = new Set();
+  const files = [];
+  let notInForm = null; // saved answers no page found in the form data
+  let page = null;
+  let blocked = false;
+
+  for (let n = 0; n < MAX_PAGES; n++) {
+    page = await chrome.tabs.sendMessage(tabId, {
+      action: "FILL_PAGE",
+      answers,
+      knownTitles: knownTitles(form),
+    });
+    if (!page) break;
+
+    page.succeeded.forEach((key) => succeeded.add(key));
+    page.failed.forEach((key) => failed.add(key));
+    page.added.forEach((title) => added.add(title));
+    files.push(...page.files);
+    if (page.notInForm) {
+      const here = new Set(page.notInForm);
+      notInForm = notInForm ? new Set([...notInForm].filter((k) => here.has(k))) : here;
+    }
+
+    if (!page.hasNext || page.files.length) break;
+
+    if (!(await chrome.tabs.sendMessage(tabId, { action: "NEXT_PAGE" }))?.ok) break;
+    let refused = false;
+    const moved = await waitFor(tabId, async (t) => {
+      if (t.status !== "complete") return false;
+      const ping = await chrome.tabs.sendMessage(t.id, { action: "PING" });
+      if (ping?.blocked) refused = true;
+      return ping?.ok;
+    });
+    if (!moved || refused) {
+      blocked = true;
+      break;
+    }
+    await sleep(1500); // give the new page time to render
+  }
+
+  failed.forEach((key) => succeeded.delete(key));
+  const seen = new Set([...succeeded, ...failed]);
+  // Without form data, any answer not met on the pages visited counts as missing
+  const missing = Object.keys(answers).filter(
+    (key) => !seen.has(key) && (!notInForm || notInForm.has(key)),
+  );
+
+  const notes = [];
+  if (failed.size) notes.push(`Not filled: ${[...failed].join(", ")}`);
+  if (files.length) notes.push(`Attach your file for: ${files.join(", ")}, then continue.`);
+  if (blocked) notes.push("Could not go to the next page. Check this page for errors.");
+
+  return {
+    filled: succeeded.size,
+    total: seen.size + missing.length,
+    complete: Boolean(page) && seen.size > 0 && !failed.size && !missing.length && !files.length && !blocked,
+    onLastPage: Boolean(page?.hasSubmit && !page.hasNext),
+    missing,
+    added: [...added],
+    notes,
+  };
 }
 
 // Poll a tab until check(tab) is truthy. Returns false on timeout or closed tab.

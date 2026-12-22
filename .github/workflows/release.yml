@@ -1,0 +1,54 @@
+# Builds the extension zip and publishes a GitHub Release when a version tag
+# is pushed:   git tag v1.5.0 && git push origin v1.5.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # needed to create the release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check the tag matches the manifest version
+        id: version
+        run: |
+          VERSION=$(node -p "require('./formbot-extension/manifest.json').version")
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$VERSION" != "$TAG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest.json version $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check every script for syntax errors
+        run: |
+          find formbot-extension -name "*.js" -print0 | xargs -0 -n1 node --check
+
+      - name: Build the zip
+        id: build
+        run: |
+          ZIP="formbot-${{ steps.version.outputs.version }}.zip"
+          # manifest.json must sit at the root of the zip for the Chrome Web Store
+          cd formbot-extension
+          zip -r "../$ZIP" . -x "*.zip" "*.pem" "*.crx" "README.md" ".*"
+          cd ..
+          unzip -l "$ZIP"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "${{ steps.build.outputs.zip }}" \
+            --title "FormBot ${{ steps.version.outputs.version }}" \
+            --generate-notes
