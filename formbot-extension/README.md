@@ -86,7 +86,7 @@ Click **"Add Dummy Data"** after pasting a link, or **"Generate Dummy Data"** on
 
 While a form contains dummy answers, Auto Submit and scheduling are off: FormBot fills it and you click Submit. Replace every dummy answer to turn those options back on. Only submit dummy data to forms you own or are allowed to test.
 
-Grid questions, file uploads and other unsupported items are skipped.
+Grid questions and other unsupported items are skipped. On a required file upload, FormBot fills everything else and stops so you can attach the file.
 
 ### Themes and Feedback
 
@@ -143,7 +143,7 @@ formbot-extension/
 - [ ] Support for Microsoft Forms / Typeform
 - [ ] Multiple answer profiles per form (e.g., "Present" / "Absent")
 - [ ] Google Calendar integration for smart scheduling
-- [ ] Export/import form configs
+- [x] Export/import form configs
 
 ---
 
@@ -152,7 +152,6 @@ formbot-extension/
 - Google Forms occasionally changes their internal DOM structure; field extraction may need updates
 - Forms that require sign-in must be opened in a signed-in Chrome profile
 - The extension won't work on PDFs or non-Google-Forms pages
-- Only the first page of a multi-page form is filled
 - Time questions are only recognised when Google Forms is displayed in English
 
 ---

@@ -5,7 +5,7 @@
 <br/>
 
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-4f46e5?style=for-the-badge&logo=googlechrome&logoColor=white)](formbot-extension/manifest.json)
-[![Version](https://img.shields.io/badge/version-1.4.2-0ea5e9?style=for-the-badge)](https://github.com/MiteshBari23/Formbot/releases)
+[![Version](https://img.shields.io/badge/version-1.5.0-0ea5e9?style=for-the-badge)](https://github.com/MiteshBari23/Formbot/releases)
 [![Privacy](https://img.shields.io/badge/data-100%25%20local-22c55e?style=for-the-badge&logo=letsencrypt&logoColor=white)](privacypolicy.html)
 [![No dependencies](https://img.shields.io/badge/dependencies-0-f59e0b?style=for-the-badge)](#-built-with)
 [![Stars](https://img.shields.io/github/stars/MiteshBari23/Formbot?style=for-the-badge&logo=github&color=facc15)](https://github.com/MiteshBari23/Formbot/stargazers)
@@ -166,7 +166,7 @@ flowchart LR
 
 <br/>
 
-Grid questions, file uploads and other unsupported items are skipped.
+Grid questions and other unsupported items are skipped. On a required file upload, FormBot fills everything else and stops so you can attach the file.
 
 </details>
 
@@ -203,7 +203,7 @@ formbot-extension/
 - [x] Dummy data, edit forms, themes
 - [x] Run status, missed runs, change warnings
 - [x] Export and import
-- [ ] Multi-page forms (only the first page is filled today)
+- [x] Multi-page forms, including forms that skip sections based on answers
 - [ ] Multiple answer profiles per form, e.g. *Present* / *Absent*
 - [ ] Firefox support
 - [ ] Microsoft Forms and Typeform
